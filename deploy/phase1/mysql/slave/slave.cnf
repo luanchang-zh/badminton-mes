@@ -1,0 +1,46 @@
+# ==============================================================================
+# MySQL 从库配置（server-id = 2）
+#
+# 挂载点：/etc/mysql/conf.d/slave.cnf
+# 只挂给 mysql-slave 容器。与 master.cnf 分目录存放，
+# 目的是让两个容器各自只看到自己那份配置，server-id 不会被覆盖。
+# ==============================================================================
+
+[mysqld]
+
+# --- 复制标识 ---
+server-id = 2
+
+# --- 中继日志 ---
+# 从库把收到的 binlog 事件先写入 relay log，再由 SQL 线程重放。
+# 落盘后复制中断可从中断点续传，不需要重新拉全量。
+relay-log = relay-bin
+
+# --- 只读保护 ---
+# 阻断业务连接对从库的写入，防止读写分离配置失误时脏数据写进从库、
+# 又不进 binlog 导致主从永久不一致。
+#
+# 注意：read_only 对拥有 SUPER 或 CONNECTION_ADMIN 权限的账号无效。
+# 业务账号不要给 SUPER，否则这层保护形同虚设。
+read_only = 1
+
+# 复制线程不受 read_only 限制，因此上述设置不影响正常同步。
+
+# --- GTID ---
+gtid_mode = ON
+enforce_gtid_consistency = ON
+
+# 从库同样要保留 binlog：主从切换时它需要能作为新主继续向下游提供日志；
+# 若确定不做切换，可设为 OFF 节省磁盘。
+log-bin = mysql-bin
+binlog_format = ROW
+binlog_expire_logs_seconds = 604800
+
+# --- 字符集与时区（必须与主库一致，否则复制重放可能报错）---
+default-time-zone = '+08:00'
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+
+# --- 慢查询日志 ---
+slow_query_log = 1
+long_query_time = 1
