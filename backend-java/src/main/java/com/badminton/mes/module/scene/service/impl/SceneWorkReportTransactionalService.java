@@ -1,11 +1,15 @@
 package com.badminton.mes.module.scene.service.impl;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 import com.badminton.mes.common.exception.ServiceException;
+import com.badminton.mes.common.mq.DomainEventPublisher;
+import com.badminton.mes.common.mq.ReportApprovedEvent;
 import com.badminton.mes.common.security.SecurityContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.badminton.mes.module.barcode.service.BarcodeSceneService;
 import com.badminton.mes.module.production.service.WorkOrderExecutionSummaryService;
 import com.badminton.mes.module.scene.constants.SceneErrorCodeConstants;
@@ -48,6 +52,7 @@ public class SceneWorkReportTransactionalService {
     private final SceneProductionParameterService parameterService;
     private final BarcodeSceneService barcodeSceneService;
     private final WorkOrderExecutionSummaryService workOrderExecutionSummaryService;
+    private final DomainEventPublisher domainEventPublisher;
 
     public SceneWorkReportTransactionalService(SceneWorkReportRepository reportRepository,
                                                SceneProductionTaskRepository taskRepository,
@@ -56,6 +61,19 @@ public class SceneWorkReportTransactionalService {
                                                SceneProductionParameterService parameterService,
                                                BarcodeSceneService barcodeSceneService,
                                                WorkOrderExecutionSummaryService workOrderExecutionSummaryService) {
+        this(reportRepository, taskRepository, detailRepository, dataScopeService,
+                parameterService, barcodeSceneService, workOrderExecutionSummaryService, null);
+    }
+
+    @Autowired
+    public SceneWorkReportTransactionalService(SceneWorkReportRepository reportRepository,
+                                               SceneProductionTaskRepository taskRepository,
+                                               SceneDispatchDetailRepository detailRepository,
+                                               SceneDataScopeService dataScopeService,
+                                               SceneProductionParameterService parameterService,
+                                               BarcodeSceneService barcodeSceneService,
+                                               WorkOrderExecutionSummaryService workOrderExecutionSummaryService,
+                                               DomainEventPublisher domainEventPublisher) {
         this.reportRepository = reportRepository;
         this.taskRepository = taskRepository;
         this.detailRepository = detailRepository;
@@ -63,6 +81,7 @@ public class SceneWorkReportTransactionalService {
         this.parameterService = parameterService;
         this.barcodeSceneService = barcodeSceneService;
         this.workOrderExecutionSummaryService = workOrderExecutionSummaryService;
+        this.domainEventPublisher = domainEventPublisher;
     }
 
     /**
@@ -90,6 +109,7 @@ public class SceneWorkReportTransactionalService {
         SceneWorkReportEntity report = buildNormalReport(reqVO, sourceType, task, detail, barcodeId);
         reportRepository.saveAndFlush(report);
         apply(task, detail, report, 1);
+        publishReportApprovedEvent(task, detail, report);
         return report.getId();
     }
 
@@ -244,6 +264,31 @@ public class SceneWorkReportTransactionalService {
         workOrderExecutionSummaryService.adjustReportedQuantities(task.getWorkOrderId(),
                 direction * report.getInputQuantity(), direction * report.getDefectQuantity(),
                 direction * report.getReworkQuantity());
+    }
+
+    private void publishReportApprovedEvent(SceneProductionTaskEntity task,
+                                            SceneDispatchDetailEntity detail,
+                                            SceneWorkReportEntity report) {
+        if (domainEventPublisher == null) {
+            return;
+        }
+        LocalDateTime eventTime = report.getReportTime() != null ? report.getReportTime() : LocalDateTime.now();
+        ReportApprovedEvent event = ReportApprovedEvent.create(SecurityContextHolder.getRequiredLoginUserId());
+        event.setSourceReportId(report.getId());
+        event.setReportNo(report.getReportNo());
+        event.setWorkOrderId(task.getWorkOrderId());
+        event.setTaskId(task.getId());
+        event.setDispatchDetailId(detail.getId());
+        event.setProcessId(detail.getProcessId());
+        event.setProductId(task.getProductId());
+        event.setEmployeeId(report.getUserId());
+        event.setWorkshopId(task.getWorkshopId());
+        event.setLineId(task.getLineId());
+        event.setWorkDate(eventTime.toLocalDate());
+        event.setQualifiedQuantity(BigDecimal.valueOf(report.getGoodQuantity() == null ? 0 : report.getGoodQuantity()));
+        event.setDefectQuantity(BigDecimal.valueOf(report.getDefectQuantity() == null ? 0 : report.getDefectQuantity()));
+        event.setAuditTime(eventTime);
+        domainEventPublisher.publishAfterCommit(event);
     }
 
     private String number(String prefix) {

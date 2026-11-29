@@ -16,8 +16,8 @@ import com.badminton.mes.module.wage.dal.repository.WageSettlementDetailReposito
 import com.badminton.mes.module.wage.dal.repository.WageSettlementRepository;
 import com.badminton.mes.module.wage.dal.repository.WageWorkRecordRepository;
 import com.badminton.mes.module.wage.enums.WageSettlementStatusEnum;
+import com.badminton.mes.module.wage.service.WageCalculationStrategy;
 import com.badminton.mes.module.wage.service.WageSettlementAuditService;
-import com.badminton.mes.module.wage.service.WageSettlementCalculator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,7 +49,7 @@ class WageSettlementServiceImplTest {
     @Mock
     private WageWorkRecordRepository workRecordRepository;
     @Mock
-    private WageSettlementCalculator calculator;
+    private WageCalculationStrategy calculator;
     @Mock
     private WageSettlementAuditService auditService;
     @Mock

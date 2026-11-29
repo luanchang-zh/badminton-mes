@@ -1,10 +1,8 @@
-package com.badminton.mes.module.system.dal.redis;
+package com.badminton.mes.common.security;
 
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import com.badminton.mes.common.security.LoginSessionReader;
-import com.badminton.mes.common.security.LoginUser;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -50,20 +48,20 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
      * @param loginUser 登录用户载荷
      */
     public void createSession(String token, LoginUser loginUser) {
-        String indexKey = SystemRedisKeyConstants.loginUserIndexKey(loginUser.getUserId());
+        String indexKey = LoginRedisKeyConstants.loginUserIndexKey(loginUser.getUserId());
         String oldToken = stringRedisTemplate.opsForValue().get(indexKey);
         if (StringUtils.hasText(oldToken)) {
-            stringRedisTemplate.delete(SystemRedisKeyConstants.loginTokenKey(oldToken));
+            stringRedisTemplate.delete(LoginRedisKeyConstants.loginTokenKey(oldToken));
         }
         String json = objectMapper.writeValueAsString(loginUser);
-        stringRedisTemplate.opsForValue().set(SystemRedisKeyConstants.loginTokenKey(token),
-                json, SystemRedisKeyConstants.LOGIN_SESSION_TTL);
-        stringRedisTemplate.opsForValue().set(indexKey, token, SystemRedisKeyConstants.LOGIN_SESSION_TTL);
+        stringRedisTemplate.opsForValue().set(LoginRedisKeyConstants.loginTokenKey(token),
+                json, LoginRedisKeyConstants.LOGIN_SESSION_TTL);
+        stringRedisTemplate.opsForValue().set(indexKey, token, LoginRedisKeyConstants.LOGIN_SESSION_TTL);
     }
 
     @Override
     public Optional<LoginUser> resolve(String token) {
-        String tokenKey = SystemRedisKeyConstants.loginTokenKey(token);
+        String tokenKey = LoginRedisKeyConstants.loginTokenKey(token);
         String json = stringRedisTemplate.opsForValue().get(tokenKey);
         if (!StringUtils.hasText(json)) {
             return Optional.empty();
@@ -81,14 +79,14 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
      * @param token 登录令牌
      */
     public void removeSession(String token) {
-        String tokenKey = SystemRedisKeyConstants.loginTokenKey(token);
+        String tokenKey = LoginRedisKeyConstants.loginTokenKey(token);
         String json = stringRedisTemplate.opsForValue().get(tokenKey);
         stringRedisTemplate.delete(tokenKey);
         if (!StringUtils.hasText(json)) {
             return;
         }
         LoginUser loginUser = objectMapper.readValue(json, LoginUser.class);
-        String indexKey = SystemRedisKeyConstants.loginUserIndexKey(loginUser.getUserId());
+        String indexKey = LoginRedisKeyConstants.loginUserIndexKey(loginUser.getUserId());
         if (token.equals(stringRedisTemplate.opsForValue().get(indexKey))) {
             stringRedisTemplate.delete(indexKey);
         }
@@ -100,10 +98,10 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
      * @param userId 用户主键
      */
     public void removeSessionByUserId(Long userId) {
-        String indexKey = SystemRedisKeyConstants.loginUserIndexKey(userId);
+        String indexKey = LoginRedisKeyConstants.loginUserIndexKey(userId);
         String token = stringRedisTemplate.opsForValue().get(indexKey);
         if (StringUtils.hasText(token)) {
-            stringRedisTemplate.delete(SystemRedisKeyConstants.loginTokenKey(token));
+            stringRedisTemplate.delete(LoginRedisKeyConstants.loginTokenKey(token));
         }
         stringRedisTemplate.delete(indexKey);
     }
@@ -115,8 +113,8 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
      * @return true 锁定中
      */
     public boolean isLoginLocked(String userNo) {
-        String count = stringRedisTemplate.opsForValue().get(SystemRedisKeyConstants.loginFailKey(userNo));
-        return count != null && Long.parseLong(count) >= SystemRedisKeyConstants.LOGIN_FAIL_MAX;
+        String count = stringRedisTemplate.opsForValue().get(LoginRedisKeyConstants.loginFailKey(userNo));
+        return count != null && Long.parseLong(count) >= LoginRedisKeyConstants.LOGIN_FAIL_MAX;
     }
 
     /**
@@ -126,9 +124,9 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
      * @return 本次失败后的累计失败次数，供调用方判断是否触发锁定
      */
     public long recordLoginFail(String userNo) {
-        String failKey = SystemRedisKeyConstants.loginFailKey(userNo);
+        String failKey = LoginRedisKeyConstants.loginFailKey(userNo);
         Long count = stringRedisTemplate.opsForValue().increment(failKey);
-        stringRedisTemplate.expire(failKey, SystemRedisKeyConstants.LOGIN_FAIL_TTL);
+        stringRedisTemplate.expire(failKey, LoginRedisKeyConstants.LOGIN_FAIL_TTL);
         return count != null ? count : 0L;
     }
 
@@ -138,7 +136,7 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
      * @param userNo 工号
      */
     public void clearLoginFail(String userNo) {
-        stringRedisTemplate.delete(SystemRedisKeyConstants.loginFailKey(userNo));
+        stringRedisTemplate.delete(LoginRedisKeyConstants.loginFailKey(userNo));
     }
 
     /**
@@ -153,10 +151,10 @@ public class LoginSessionRedisDAO implements LoginSessionReader {
         if (remainingSeconds == null || remainingSeconds < 0) {
             return;
         }
-        if (remainingSeconds < SystemRedisKeyConstants.LOGIN_SESSION_TTL.toSeconds() / 2) {
-            stringRedisTemplate.expire(tokenKey, SystemRedisKeyConstants.LOGIN_SESSION_TTL);
-            stringRedisTemplate.expire(SystemRedisKeyConstants.loginUserIndexKey(userId),
-                    SystemRedisKeyConstants.LOGIN_SESSION_TTL);
+        if (remainingSeconds < LoginRedisKeyConstants.LOGIN_SESSION_TTL.toSeconds() / 2) {
+            stringRedisTemplate.expire(tokenKey, LoginRedisKeyConstants.LOGIN_SESSION_TTL);
+            stringRedisTemplate.expire(LoginRedisKeyConstants.loginUserIndexKey(userId),
+                    LoginRedisKeyConstants.LOGIN_SESSION_TTL);
         }
     }
 }

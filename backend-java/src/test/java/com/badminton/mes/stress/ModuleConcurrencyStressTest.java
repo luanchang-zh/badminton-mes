@@ -19,7 +19,7 @@ import com.badminton.mes.module.production.enums.WorkOrderStatusEnum;
 import com.badminton.mes.module.quality.controller.vo.QualityInspectionPlanSaveReqVO;
 import com.badminton.mes.module.quality.convert.QualityInspectionPlanConvert;
 import com.badminton.mes.module.scene.enums.SceneTaskStatusEnum;
-import com.badminton.mes.module.system.dal.redis.SystemRedisKeyConstants;
+import com.badminton.mes.common.security.LoginRedisKeyConstants;
 import com.badminton.mes.module.wage.service.support.WageAmountUtils;
 
 import org.junit.jupiter.api.DisplayName;
@@ -152,7 +152,7 @@ class ModuleConcurrencyStressTest {
     @Test @DisplayName("system 模块 Redis Key 生成压力")
     void systemModule() throws Exception {
         ConcurrentStressRunner.run("system", OPERATIONS, index -> {
-            String key = SystemRedisKeyConstants.loginTokenKey("token-" + index);
+            String key = LoginRedisKeyConstants.loginTokenKey("token-" + index);
             if (!key.equals("mes:system:login:token:token-" + index)) {
                 throw new AssertionError("system key mismatch");
             }

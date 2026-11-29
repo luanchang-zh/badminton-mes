@@ -399,3 +399,6 @@ scripts/*
 /.flow/**/verify-pack.json
 /.flow/**/verify-pack.md
 # <<< flow managed project state <<<
+
+# Phase 1 Nginx LB 运行期动态切换生成的生效配置，不纳入版本控制
+/deploy/phase1/nginx/conf.d/active.conf

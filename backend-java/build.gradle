@@ -16,6 +16,9 @@ configurations {
     compileOnly {
         extendsFrom annotationProcessor
     }
+    configureEach {
+        exclude group: 'org.springframework.boot', module: 'spring-boot-starter-logging'
+    }
 }
 
 dependencies {
@@ -23,12 +26,19 @@ dependencies {
     annotationProcessor platform('org.springframework.boot:spring-boot-dependencies:4.0.7')
     testImplementation platform('org.springframework.boot:spring-boot-dependencies:4.0.7')
 
+    implementation 'org.springframework.boot:spring-boot-starter-log4j2'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.springframework.boot:spring-boot-starter-amqp'
+    implementation 'org.apache.poi:poi-ooxml:5.3.0'
+    implementation 'com.alibaba.fastjson2:fastjson2:2.0.53'
+    implementation 'commons-io:commons-io:2.18.0'
+    implementation 'org.apache.commons:commons-lang3:3.17.0'
+    implementation 'com.google.guava:guava:33.3.1-jre'
     // 仅取 BCrypt 密码哈希工具，无自动配置与过滤器链；版本由 Boot BOM 仲裁
     implementation 'org.springframework.security:spring-security-crypto'
     runtimeOnly 'org.flywaydb:flyway-mysql'

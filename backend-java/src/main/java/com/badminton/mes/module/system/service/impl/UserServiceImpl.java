@@ -27,7 +27,7 @@ import com.badminton.mes.module.system.dal.entity.RoleEntity;
 import com.badminton.mes.module.system.dal.entity.UserEntity;
 import com.badminton.mes.module.system.dal.entity.UserRoleEntity;
 import com.badminton.mes.module.system.dal.entity.WechatUserBindingEntity;
-import com.badminton.mes.module.system.dal.redis.LoginSessionRedisDAO;
+import com.badminton.mes.common.security.LoginSessionRedisDAO;
 import com.badminton.mes.module.system.dal.repository.RoleRepository;
 import com.badminton.mes.module.system.dal.repository.UserRepository;
 import com.badminton.mes.module.system.dal.repository.UserRoleRepository;

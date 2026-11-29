@@ -23,6 +23,11 @@ spring:
       # 默认总量覆盖三张人脸照片，与 frontend-web/nginx.conf 的 32MB 保持一致。
       max-file-size: ${MES_MULTIPART_MAX_FILE_SIZE:25MB}
       max-request-size: ${MES_MULTIPART_MAX_REQUEST_SIZE:32MB}
+  rabbitmq:
+    host: ${MES_MQ_HOST:127.0.0.1}
+    port: ${MES_MQ_PORT:5672}
+    username: ${MES_MQ_USERNAME:mes}
+    password: ${MES_MQ_PASSWORD:mes-mq-change-me}
 
 server:
   port: ${MES_SERVER_PORT:8080}
@@ -73,6 +78,13 @@ mes:
     face-login:
       ip-fail-max: ${MES_FACE_LOGIN_IP_FAIL_MAX:20}
       ip-fail-window: ${MES_FACE_LOGIN_IP_FAIL_WINDOW:15m}
+  mq:
+    enabled: ${MES_MQ_ENABLED:false}
+    retry-max-attempts: 3
+    retry-initial-interval-ms: 1000
+  wage:
+    calc:
+      mode: ${MES_WAGE_CALC_MODE:local}
   erp:
     # mock: 使用内置演示数据；remote: 通过 HTTP 读取真实 ERP 数据
     mode: ${MES_ERP_MODE:mock}
@@ -84,6 +96,11 @@ mes:
   report:
     kanban:
       refresh-interval: ${MES_KANBAN_REFRESH_INTERVAL:60000}
+    dashboard:
+      refresh-interval: ${MES_DASHBOARD_REFRESH_INTERVAL:30000}
+      mq-consumer-enabled: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:false}
+  andon:
+    timeout-scan-enabled: ${MES_ANDON_TIMEOUT_SCAN_ENABLED:true}
   scene:
     completion-sync:
       # 未配置 URL 时使用显式失败客户端，绝不伪造同步成功

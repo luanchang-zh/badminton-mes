@@ -12,8 +12,8 @@ import com.badminton.mes.module.system.controller.vo.AuthLoginRespVO;
 import com.badminton.mes.module.system.dal.entity.RoleEntity;
 import com.badminton.mes.module.system.dal.entity.UserEntity;
 import com.badminton.mes.module.system.dal.entity.UserRoleEntity;
-import com.badminton.mes.module.system.dal.redis.LoginSessionRedisDAO;
-import com.badminton.mes.module.system.dal.redis.SystemRedisKeyConstants;
+import com.badminton.mes.common.security.LoginSessionRedisDAO;
+import com.badminton.mes.common.security.LoginRedisKeyConstants;
 import com.badminton.mes.module.system.dal.repository.RoleRepository;
 import com.badminton.mes.module.system.dal.repository.UserRepository;
 import com.badminton.mes.module.system.dal.repository.UserRoleRepository;
@@ -172,7 +172,7 @@ public class AuthenticationSupport {
     private ServiceException loginFail(String userNo, String reason) {
         long failCount = loginSessionRedisDAO.recordLoginFail(userNo);
         logger.warn("[登录失败] userNo: {}, 原因: {}", userNo, reason);
-        if (failCount >= SystemRedisKeyConstants.LOGIN_FAIL_MAX) {
+        if (failCount >= LoginRedisKeyConstants.LOGIN_FAIL_MAX) {
             return new ServiceException(SystemErrorCodeConstants.LOGIN_LOCKED);
         }
         return new ServiceException(SystemErrorCodeConstants.LOGIN_CREDENTIALS_INVALID);

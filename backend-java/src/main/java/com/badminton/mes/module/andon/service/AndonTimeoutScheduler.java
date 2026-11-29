@@ -1,5 +1,6 @@
 package com.badminton.mes.module.andon.service;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
  * 调度入口不捕获批次级异常，候选事件级错误隔离和失败审计统一由事件服务负责。
  */
 @Component
+@ConditionalOnProperty(prefix = "mes.andon", name = "timeout-scan-enabled", havingValue = "true", matchIfMissing = true)
 public class AndonTimeoutScheduler {
 
     /** 统一承载候选事件查询、超时状态迁移、日志与通知副作用的事件服务。 */
