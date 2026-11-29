@@ -98,6 +98,9 @@ mes:
       refresh-interval: ${MES_KANBAN_REFRESH_INTERVAL:60000}
     dashboard:
       refresh-interval: ${MES_DASHBOARD_REFRESH_INTERVAL:30000}
+      mq-consumer-enabled: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:false}
+  andon:
+    timeout-scan-enabled: ${MES_ANDON_TIMEOUT_SCAN_ENABLED:true}
   scene:
     completion-sync:
       # 未配置 URL 时使用显式失败客户端，绝不伪造同步成功

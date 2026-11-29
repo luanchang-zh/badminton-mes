@@ -10,14 +10,17 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 /**
  * 实时数据大屏 MQ 刷新监听器（消费 {@code dashboard.refresh} 队列，实现报工后 1~2 秒内大屏跳变）。
+ *
+ * <p>必须同时开启 {@code mes.mq.enabled=true} 与 {@code mes.report.dashboard.mq-consumer-enabled=true}
+ * 才激活，防止 {@code backend-1/2} 与 {@code report-service} 竞争抢消费同一个大屏队列。
  */
 @Component
-@ConditionalOnProperty(prefix = "mes.mq", name = "enabled", havingValue = "true")
+@ConditionalOnExpression("${mes.mq.enabled:false} and ${mes.report.dashboard.mq-consumer-enabled:false}")
 public class DashboardRefreshMqListener {
 
     private static final Logger log = LoggerFactory.getLogger(DashboardRefreshMqListener.class);

@@ -35,10 +35,10 @@
 | `redis` | `127.0.0.1:16379` | `6379` | `MES_REDIS_HOST=redis`, `MES_REDIS_PORT=6379` |
 | `memcached` | `127.0.0.1:11211` | `11211` | `MES_MEMCACHED_SERVERS=memcached:11211`, `MES_CACHE_MEMCACHED_ENABLED=false` |
 | `rabbitmq` | `127.0.0.1:5672` / `15672` | `5672` / `15672` | `MES_MQ_HOST=rabbitmq`, `MES_MQ_PORT=5672`, `MES_MQ_USERNAME=mes`, `MES_MQ_PASSWORD` |
-| `backend-1` | `127.0.0.1:18091` | `8080` | 连 `mysql-master` 执行 Flyway；附带 `MES_DB_SLAVE_URL`、`MES_DATASOURCE_RW_ENABLED`、`MES_MQ_ENABLED`、`MES_WAGE_CALC_MODE`、`MES_ERP_MODE`；网络别名 `backend` |
-| `backend-2` | `127.0.0.1:18092` | `8080` | `SPRING_FLYWAY_ENABLED=false`（等待 `backend-1` 健康后启动，避免抢 Flyway 锁） |
-| `report-service` | `127.0.0.1:18093` | `8080` | `SPRING_PROFILES_ACTIVE=report`、`SPRING_FLYWAY_ENABLED=false`、`MES_DB_URL` 直连 `mysql-slave:3306`、`MES_REDIS_HOST=redis`、`MES_MQ_HOST=rabbitmq` |
-| `rag-service` | `127.0.0.1:18094` | `8080` | `SPRING_PROFILES_ACTIVE=rag`、`MES_DB_URL` 连 `mysql-master:3306` |
+| `backend-1` | `127.0.0.1:18091` | `8080` | 连 `mysql-master` 执行 Flyway；附带 `MES_DB_SLAVE_URL`、`MES_DB_SLAVE_USERNAME/PASSWORD`、`MES_DATASOURCE_RW_ENABLED`、`MES_MQ_ENABLED`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`；网络别名 `backend` |
+| `backend-2` | `127.0.0.1:18092` | `8080` | `SPRING_FLYWAY_ENABLED=false`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`（等待 `backend-1` 健康后启动） |
+| `report-service` | `127.0.0.1:18093` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_REPORT_MAIN_CLASS` 覆盖）、`SPRING_PROFILES_ACTIVE`、`SPRING_FLYWAY_ENABLED=false`、`MES_DB_URL` 直连 `mysql-slave:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=true`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
+| `rag-service` | `127.0.0.1:18094` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_RAG_MAIN_CLASS` 覆盖）、`MES_DB_URL` 连 `mysql-master:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
 | `rmi-service` | `127.0.0.1:11099` | `1099` | `profile: rmi`；`RMI_SERVER_HOST=rmi-service`、直连 `mysql-master:3306` 查计件规则 |
 | `tomcat-1` | `127.0.0.1:18081` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-1:8080` |
 | `tomcat-2` | `127.0.0.1:18082` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-2:8080` |
@@ -56,3 +56,11 @@ cd deploy/phase1
 ./stop-phase1.sh           # 停止并清理容器（保留数据卷）
 ./stop-phase1.sh --volumes # 停止并清空数据卷（重做主从初始化时使用）
 ```
+
+---
+
+## 四、面向成员 B 的联调协同约定（避免重复开发）
+
+1. **大屏 MQ 消费端已就位**：`module/report/dashboard/DashboardRefreshMqListener` 已实现并挂载 `@ConditionalOnExpression("${mes.mq.enabled:false} and ${mes.report.dashboard.mq-consumer-enabled:false}")`，拆分 `ReportServiceApplication` 后会自动扫描启用，**成员 B 无需再在 `report` 模块重复声明第二个 `dashboard.refresh` 监听器**。
+2. **`MES_REPORT_MAIN_CLASS` 切换启动类**：`backend-java/Dockerfile` 已支持通过环境变量 `MES_MAIN_CLASS` 切换入口类；B 完成 `ReportServiceApplication` 后，只需配置 `MES_REPORT_MAIN_CLASS=com.badminton.mes.ReportServiceApplication` 与 `MES_REPORT_PROFILES=report` 即可运行独立只读进程。
+3. **健康检查与只读保护**：`report-service` / `rag-service` 健康检查兼容 `200` 与 `401`，且在未拆分前已通过 `MES_ANDON_TIMEOUT_SCAN_ENABLED=false` 屏蔽从库写入。

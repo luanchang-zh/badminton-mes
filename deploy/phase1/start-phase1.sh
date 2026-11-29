@@ -18,10 +18,13 @@ echo "[3/5] 启动 backend-1 执行主库 Flyway 迁移并等待健康..."
 docker compose -f "${COMPOSE_FILE}" up -d --build --wait backend-1
 
 echo "[4/5] 检查并幂等初始化 MySQL GTID 主从复制..."
-REPLICA_IO=$(docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave   mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -N -s -e "SHOW REPLICA STATUS\G"   | awk -F': ' '/Replica_IO_Running:/ {print $2}' | tr -d '\r' || true)
+REPLICA_IO=$(docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave \
+  mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -N -s -e "SHOW REPLICA STATUS\G" \
+  | awk -F': ' '/Replica_IO_Running:/ {print $2}' | tr -d '\r' || true)
 
 if [ "${REPLICA_IO}" != "Yes" ]; then
-  docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave     mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" <<SQL
+  docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave \
+    mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" <<SQL
 STOP REPLICA;
 CHANGE REPLICATION SOURCE TO
   SOURCE_HOST='mysql-master',
@@ -31,10 +34,33 @@ CHANGE REPLICATION SOURCE TO
   GET_SOURCE_PUBLIC_KEY=1;
 START REPLICA;
 SQL
+fi
+
+echo "等待从库追平主库表结构（最多 60 秒）..."
+SYNC_READY=0
+for attempt in $(seq 1 30); do
+  STATUS_OUT=$(docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave \
+    mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "SHOW REPLICA STATUS\G" 2>/dev/null || true)
+  IO_RUN=$(echo "${STATUS_OUT}" | awk -F': ' '/Replica_IO_Running:/ {print $2}' | tr -d '\r')
+  SQL_RUN=$(echo "${STATUS_OUT}" | awk -F': ' '/Replica_SQL_Running:/ {print $2}' | tr -d '\r')
+  LAG=$(echo "${STATUS_OUT}" | awk -F': ' '/Seconds_Behind_Source:/ {print $2}' | tr -d '\r')
+  HAS_TABLE=$(docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave \
+    mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -N -s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='badminton_mes' AND table_name='prod_work_order';" 2>/dev/null | tr -d '\r' || echo "0")
+
+  if [ "${IO_RUN}" = "Yes" ] && [ "${SQL_RUN}" = "Yes" ] && [ "${LAG}" = "0" ] && [ "${HAS_TABLE:-0}" -ge 1 ]; then
+    SYNC_READY=1
+    echo "MySQL 主从复制已追平就绪 (IO=${IO_RUN}, SQL=${SQL_RUN}, Behind=${LAG}s)。"
+    break
+  fi
   sleep 2
-  docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave     mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "SHOW REPLICA STATUS\G"     | grep -E "Replica_IO_Running|Replica_SQL_Running|Seconds_Behind_Source"
-else
-  echo "MySQL 主从复制已处于运行状态（Replica_IO_Running=Yes）。"
+done
+
+if [ "${SYNC_READY}" -ne 1 ]; then
+  echo "警告：从库 60 秒内未完全追平，当前状态如下："
+  docker compose -f "${COMPOSE_FILE}" exec -T mysql-slave \
+    mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "SHOW REPLICA STATUS\G" \
+    | grep -E "Replica_IO_Running|Replica_SQL_Running|Seconds_Behind_Source|Last_Error" || true
+  exit 1
 fi
 
 echo "[5/5] 启动其余业务进程与代理节点..."

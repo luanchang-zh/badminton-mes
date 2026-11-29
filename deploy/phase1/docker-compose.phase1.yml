@@ -126,6 +126,8 @@ services:
       MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
       MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_DB_SLAVE_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
+      MES_DB_SLAVE_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
       MES_MEMCACHED_SERVERS: memcached:11211
@@ -134,6 +136,7 @@ services:
       MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
       MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
       MES_ERP_MODE: ${MES_ERP_MODE:-mock}
       MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
@@ -147,6 +150,8 @@ services:
       mysql-master:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      memcached:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -172,6 +177,8 @@ services:
       MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
       MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_DB_SLAVE_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
+      MES_DB_SLAVE_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
       MES_MEMCACHED_SERVERS: memcached:11211
@@ -180,6 +187,7 @@ services:
       MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
       MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
       MES_ERP_MODE: ${MES_ERP_MODE:-mock}
       MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
@@ -206,11 +214,12 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
+      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-}
       SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-dev}
       SPRING_FLYWAY_ENABLED: "false"
       MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
-      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
-      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_DB_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
       MES_MQ_HOST: rabbitmq
@@ -218,6 +227,8 @@ services:
       MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:-true}
+      MES_ANDON_TIMEOUT_SCAN_ENABLED: "false"
       MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
       MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
       JAVA_OPTS: "-XX:InitialRAMPercentage=45.0 -XX:MaxRAMPercentage=45.0 -DLOG_PATH=/app/dumps/logs"
@@ -231,7 +242,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/api/report/dashboard/overview"]
+      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/report/dashboard/overview); [ \"$$code\" = \"200\" ] || [ \"$$code\" = \"401\" ]"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -244,6 +255,7 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
+      MES_MAIN_CLASS: ${MES_RAG_MAIN_CLASS:-}
       SPRING_PROFILES_ACTIVE: ${MES_RAG_PROFILES:-dev}
       SPRING_FLYWAY_ENABLED: "false"
       MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
@@ -251,6 +263,8 @@ services:
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      MES_ANDON_TIMEOUT_SCAN_ENABLED: "false"
       MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
       JAVA_OPTS: "-XX:InitialRAMPercentage=40.0 -XX:MaxRAMPercentage=40.0 -DLOG_PATH=/app/dumps/logs"
     ports:
@@ -261,7 +275,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/api/rag/conversations"]
+      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/rag/conversations); [ \"$$code\" = \"200\" ] || [ \"$$code\" = \"401\" ]"]
       interval: 10s
       timeout: 5s
       retries: 15

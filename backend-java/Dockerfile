@@ -57,5 +57,8 @@ COPY --from=builder /workspace/extracted/application/ ./
 
 EXPOSE 8080
 
+# 支持通过 MES_MAIN_CLASS 切换启动类（如 report-service / rag-service），未设置时走默认 JarLauncher
+ENV MES_MAIN_CLASS=""
+
 # sh -c 以展开 JAVA_OPTS；exec 使 java 成为 1 号进程，正确接收停止信号优雅停机
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher"]
+ENTRYPOINT ["sh", "-c", "if [ -n \"$MES_MAIN_CLASS\" ]; then exec java $JAVA_OPTS -cp BOOT-INF/classes:BOOT-INF/lib/* \"$MES_MAIN_CLASS\"; else exec java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher; fi"]
