@@ -50,8 +50,8 @@ import com.badminton.mes.module.wage.dal.repository.WageSpecifications;
 import com.badminton.mes.module.wage.dal.repository.WageWorkRecordRepository;
 import com.badminton.mes.module.wage.enums.WageSettlementActionEnum;
 import com.badminton.mes.module.wage.enums.WageSettlementStatusEnum;
+import com.badminton.mes.module.wage.service.WageCalculationStrategy;
 import com.badminton.mes.module.wage.service.WageSettlementAuditService;
-import com.badminton.mes.module.wage.service.WageSettlementCalculator;
 import com.badminton.mes.module.wage.service.WageSettlementService;
 import com.badminton.mes.module.wage.service.dto.WageCalculationResult;
 import com.badminton.mes.module.wage.service.support.WageAmountUtils;
@@ -83,7 +83,7 @@ public class WageSettlementServiceImpl implements WageSettlementService {
     private final WageSettlementDetailRepository detailRepository;
     private final WageSettlementAuditLogRepository auditLogRepository;
     private final WageWorkRecordRepository workRecordRepository;
-    private final WageSettlementCalculator calculator;
+    private final WageCalculationStrategy calculator;
     private final WageSettlementAuditService auditService;
     private final UserRepository userRepository;
     private final CraftProcessRepository processRepository;
@@ -94,7 +94,7 @@ public class WageSettlementServiceImpl implements WageSettlementService {
                                      WageSettlementDetailRepository detailRepository,
                                      WageSettlementAuditLogRepository auditLogRepository,
                                      WageWorkRecordRepository workRecordRepository,
-                                     WageSettlementCalculator calculator,
+                                     WageCalculationStrategy calculator,
                                      WageSettlementAuditService auditService,
                                      UserRepository userRepository,
                                      CraftProcessRepository processRepository,

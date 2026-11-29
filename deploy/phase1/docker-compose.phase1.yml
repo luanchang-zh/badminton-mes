@@ -1,0 +1,446 @@
+# ==============================================================================
+# 羽毛球 MES 第一阶段分布式实训 15 容器统一编排（成员 A 独占维护）
+#
+# 目录挂载约定严格对齐成员 B（feat/phase1-g2-b-config）：
+#   - mysql-master: ./mysql/master:/etc/mysql/conf.d:ro + ./mysql/init
+#   - mysql-slave:  ./mysql/slave:/etc/mysql/conf.d:ro（不挂 init，不跑 Flyway）
+#   - nginx-lb:     ./nginx:/etc/nginx/templates:ro + ./nginx/conf.d:/etc/nginx/conf.d
+# ==============================================================================
+
+services:
+
+  # -------------------- 1~2. MySQL 主从（1 主 1 从） --------------------
+  mysql-master:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/mysql:8.4
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: badminton_mes
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root}
+      MYSQL_USER: ${MES_DB_USERNAME:-mes}
+      MYSQL_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+    volumes:
+      - mysql-master-data:/var/lib/mysql
+      - ./mysql/master:/etc/mysql/conf.d:ro
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${MES_P1_MYSQL_MASTER_PORT:-13307}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  mysql-slave:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/mysql:8.4
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: badminton_mes
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root}
+      MYSQL_USER: ${MES_DB_USERNAME:-mes}
+      MYSQL_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+    volumes:
+      - mysql-slave-data:/var/lib/mysql
+      - ./mysql/slave:/etc/mysql/conf.d:ro
+    ports:
+      - "127.0.0.1:${MES_P1_MYSQL_SLAVE_PORT:-13308}:3306"
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 3. Redis 会话与锁存储 --------------------
+  redis:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/redis:8.0-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-phase1-data:/data
+    ports:
+      - "127.0.0.1:${MES_P1_REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 4. Memcached 热点缓存 --------------------
+  memcached:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/memcached:1.6-alpine
+    command: ["memcached", "-m", "256"]
+    ports:
+      - "127.0.0.1:${MES_P1_MEMCACHED_PORT:-11211}:11211"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 11211 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 5. RabbitMQ 异步消息总线 --------------------
+  rabbitmq:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/rabbitmq:3-management-alpine
+    environment:
+      TZ: Asia/Shanghai
+      RABBITMQ_DEFAULT_USER: ${MES_MQ_USERNAME:-mes}
+      RABBITMQ_DEFAULT_PASS: ${MES_MQ_PASSWORD:-mes-mq-change-me}
+    volumes:
+      - rabbitmq-phase1-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:${MES_P1_RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${MES_P1_RABBITMQ_UI_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 6~7. 主后端双实例 --------------------
+  backend-1:
+    build:
+      context: ../../backend-java
+      args:
+        DOCKER_MIRROR: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}
+        GRADLE_MAVEN_MIRROR: ${MES_GRADLE_MAVEN_MIRROR:-https://maven.aliyun.com/repository/public}
+    image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: ${MES_P1_BACKEND_PROFILE:-dev}
+      SPRING_FLYWAY_ENABLED: "true"
+      MES_FLYWAY_LOCATIONS: ${MES_FLYWAY_LOCATIONS:-classpath:db/migration,classpath:db/dev-migration}
+      MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_MEMCACHED_SERVERS: memcached:11211
+      MES_MQ_HOST: rabbitmq
+      MES_MQ_PORT: "5672"
+      MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
+      MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
+      MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
+      MES_ERP_MODE: ${MES_ERP_MODE:-mock}
+      MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
+      MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
+      MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
+      MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
+      JAVA_OPTS: "-XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=50.0 -DLOG_PATH=/app/dumps/logs"
+    ports:
+      - "127.0.0.1:${MES_P1_BACKEND1_PORT:-18091}:8080"
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/system/auth/registration_roles"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+    networks:
+      phase1-net:
+        aliases:
+          - backend
+    restart: unless-stopped
+
+  backend-2:
+    image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: ${MES_P1_BACKEND_PROFILE:-dev}
+      SPRING_FLYWAY_ENABLED: "false"
+      MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_MEMCACHED_SERVERS: memcached:11211
+      MES_MQ_HOST: rabbitmq
+      MES_MQ_PORT: "5672"
+      MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
+      MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
+      MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
+      MES_ERP_MODE: ${MES_ERP_MODE:-mock}
+      MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
+      MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
+      MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
+      MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
+      JAVA_OPTS: "-XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=50.0 -DLOG_PATH=/app/dumps/logs"
+    ports:
+      - "127.0.0.1:${MES_P1_BACKEND2_PORT:-18092}:8080"
+    depends_on:
+      backend-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/system/auth/registration_roles"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 35s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 8. report-service（只读+大屏，直连从库） --------------------
+  report-service:
+    image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-dev}
+      SPRING_FLYWAY_ENABLED: "false"
+      MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_MQ_HOST: rabbitmq
+      MES_MQ_PORT: "5672"
+      MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
+      MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
+      MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
+      MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
+      JAVA_OPTS: "-XX:InitialRAMPercentage=45.0 -XX:MaxRAMPercentage=45.0 -DLOG_PATH=/app/dumps/logs"
+    ports:
+      - "127.0.0.1:${MES_P1_REPORT_PORT:-18093}:8080"
+    depends_on:
+      mysql-slave:
+        condition: service_healthy
+      backend-1:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/api/report/dashboard/overview"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 35s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 9. rag-service（知识库独立进程） --------------------
+  rag-service:
+    image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: ${MES_RAG_PROFILES:-dev}
+      SPRING_FLYWAY_ENABLED: "false"
+      MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
+      JAVA_OPTS: "-XX:InitialRAMPercentage=40.0 -XX:MaxRAMPercentage=40.0 -DLOG_PATH=/app/dumps/logs"
+    ports:
+      - "127.0.0.1:${MES_P1_RAG_PORT:-18094}:8080"
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/api/rag/conversations"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 35s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 10. rmi-service（Gate 3 产出包后通过 profile=rmi 启用） --------------------
+  rmi-service:
+    profiles: ["rmi"]
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/eclipse-temurin:21-jre
+    working_dir: /app
+    volumes:
+      - ../../rmi-service/build/libs:/app/libs:ro
+    environment:
+      TZ: Asia/Shanghai
+      RMI_SERVER_HOST: ${RMI_SERVER_HOST:-rmi-service}
+      RMI_PORT: "1099"
+      MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /app/libs/rmi-service.jar ]; then
+          exec java -Djava.rmi.server.hostname=$${RMI_SERVER_HOST} -jar /app/libs/rmi-service.jar
+        else
+          echo "rmi-service.jar 尚未构建（待 Gate 3），保持待命";
+          sleep infinity;
+        fi
+    ports:
+      - "127.0.0.1:${MES_P1_RMI_PORT:-11099}:1099"
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 11~12. 外置 Tomcat 双节点（WebService WAR） --------------------
+  tomcat-1:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/tomcat:10.1-jdk21
+    environment:
+      TZ: Asia/Shanghai
+      MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_BACKEND_API_BASE: http://backend-1:8080
+    volumes:
+      - ../../webservice-tomcat/target:/opt/mes-ws-dist:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /opt/mes-ws-dist/mes-ws.war ]; then
+          cp /opt/mes-ws-dist/mes-ws.war /usr/local/tomcat/webapps/mes-ws.war
+        fi
+        exec catalina.sh run
+    ports:
+      - "127.0.0.1:${MES_P1_TOMCAT1_PORT:-18081}:8080"
+    depends_on:
+      mysql-slave:
+        condition: service_healthy
+      backend-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/ || [ $$? -eq 22 ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  tomcat-2:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/tomcat:10.1-jdk21
+    environment:
+      TZ: Asia/Shanghai
+      MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      MES_BACKEND_API_BASE: http://backend-2:8080
+    volumes:
+      - ../../webservice-tomcat/target:/opt/mes-ws-dist:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /opt/mes-ws-dist/mes-ws.war ]; then
+          cp /opt/mes-ws-dist/mes-ws.war /usr/local/tomcat/webapps/mes-ws.war
+        fi
+        exec catalina.sh run
+    ports:
+      - "127.0.0.1:${MES_P1_TOMCAT2_PORT:-18082}:8080"
+    depends_on:
+      mysql-slave:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/ || [ $$? -eq 22 ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 13. Nginx 负载均衡入口（对齐 B 模板与 conf.d） --------------------
+  nginx-lb:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/nginx:1.27-alpine
+    volumes:
+      - ./nginx:/etc/nginx/templates:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -f /etc/nginx/conf.d/active.conf ]; then
+          cp /etc/nginx/templates/lb-round-robin.conf /etc/nginx/conf.d/active.conf
+        fi
+        exec nginx -g 'daemon off;'
+    ports:
+      - "127.0.0.1:${MES_P1_LB_PORT:-18080}:80"
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/lb-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 14. 前端单入口容器 --------------------
+  frontend:
+    build:
+      context: ../../frontend-web
+      args:
+        DOCKER_MIRROR: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}
+        NPM_REGISTRY: ${MES_NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: badminton-mes/frontend:${MES_P1_IMAGE_TAG:-phase1}
+    ports:
+      - "${MES_BIND_ADDRESS:-0.0.0.0}:${MES_P1_FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend-1:
+        condition: service_healthy
+    networks: [phase1-net]
+    restart: unless-stopped
+
+  # -------------------- 15. Neo4j 图数据库（选做，按 profile=neo4j 启用） --------------------
+  neo4j:
+    profiles: ["neo4j"]
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/neo4j:5-community
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH:-neo4j/change-me-neo4j}
+    volumes:
+      - neo4j-phase1-data:/data
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7474 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [phase1-net]
+    restart: unless-stopped
+
+volumes:
+  mysql-master-data:
+  mysql-slave-data:
+  redis-phase1-data:
+  rabbitmq-phase1-data:
+  neo4j-phase1-data:
+
+networks:
+  phase1-net:
+    driver: bridge
