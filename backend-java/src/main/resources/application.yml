@@ -93,6 +93,28 @@ mes:
     craft-path: ${MES_ERP_CRAFT_PATH:/api/mes/crafts}
     connect-timeout: ${MES_ERP_CONNECT_TIMEOUT:3s}
     read-timeout: ${MES_ERP_READ_TIMEOUT:10s}
+
+  # 热点数据缓存（Memcached）：默认关闭，关闭时装配空实现，业务行为与直查数据库一致。
+  cache:
+    memcached:
+      enabled: ${MES_CACHE_MEMCACHED_ENABLED:false}
+      # 容器内通过服务名互访；宿主机直连时改成 127.0.0.1:11211。
+      servers: ${MES_MEMCACHED_SERVERS:memcached:11211}
+      default-ttl: ${MES_MEMCACHED_DEFAULT_TTL:5m}
+      # 超时即按未命中处理，不阻塞主业务。
+      operation-timeout: ${MES_MEMCACHED_OPERATION_TIMEOUT:500ms}
+
+  datasource:
+    # 主从读写分离：默认关闭，关闭时不创建任何路由数据源，保持单库自动配置原样。
+    read-write-routing:
+      enabled: ${MES_READ_WRITE_ROUTING_ENABLED:false}
+      # 仅在 enabled=true 时生效。默认指向 compose 中的从库容器。
+      slave-url: ${MES_DB_SLAVE_URL:jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai}
+      slave-username: ${MES_DB_SLAVE_USERNAME:${MES_DB_USERNAME:mes}}
+      slave-password: ${MES_DB_SLAVE_PASSWORD:${MES_DB_PASSWORD:change-me}}
+      slave-driver-class-name: com.mysql.cj.jdbc.Driver
+      slave-maximum-pool-size: ${MES_DB_SLAVE_POOL_SIZE:10}
+
   report:
     kanban:
       refresh-interval: ${MES_KANBAN_REFRESH_INTERVAL:60000}
