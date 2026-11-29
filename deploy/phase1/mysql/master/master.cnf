@@ -1,0 +1,44 @@
+# ==============================================================================
+# MySQL 主库配置（server-id = 1）
+#
+# 挂载点：/etc/mysql/conf.d/master.cnf
+# 只挂给 mysql-master 容器。绝对不要把这个文件所在目录同时挂给从库，
+# 否则两个容器的 server-id 会互相覆盖，复制直接起不来。
+#
+# 该目录下所有 *.cnf 会按文件名字母序依次加载，后加载的覆盖先加载的。
+# 因此这里不再拆分更多文件，调优参数直接追加在下面。
+# ==============================================================================
+
+[mysqld]
+
+# --- 复制标识 ---
+# 同一复制拓扑内必须全局唯一。主库 1、从库 2。
+server-id = 1
+
+# --- 二进制日志（复制的数据源）---
+log-bin = mysql-bin
+
+# ROW 格式记录行级变更而非原始 SQL 语句。
+# 相比 STATEMENT，它能正确处理 NOW()、UUID()、LIMIT 无 ORDER BY 等
+# 非确定性语句，避免主从数据悄悄漂移。
+binlog_format = ROW
+
+# binlog 保留 7 天（604800 秒）。MySQL 8.4 已移除 expire_logs_days，
+# 必须用新的秒级参数。
+binlog_expire_logs_seconds = 604800
+
+# --- GTID ---
+# 用 GTID 而非 file + position 定位复制位点：
+# 从库重建、主库切换时不用手工计算位点，只要 GTID 集合对上就能自动续传。
+gtid_mode = ON
+enforce_gtid_consistency = ON
+
+# --- 字符集与时区 ---
+# 与应用容器保持同一时区，保证 NOW() 写入的业务时间与 JVM 侧一致。
+default-time-zone = '+08:00'
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+
+# --- 慢查询日志（供性能分析报告取数）---
+slow_query_log = 1
+long_query_time = 1

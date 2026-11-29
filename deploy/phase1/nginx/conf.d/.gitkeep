@@ -1,0 +1,8 @@
+# 占位文件：保证 git 能追踪这个目录。
+#
+# 作用：compose 里把本目录挂载到 nginx-lb 的 /etc/nginx/conf.d，
+# 若目录不存在，Docker 会自动创建一个 root 属主的空目录，
+# 后续往里面复制 active.conf 时可能因权限失败。
+#
+# 运行时此目录存放当前生效的 active.conf（由三套模板之一复制而来），
+# active.conf 本身是运行期产物，不纳入版本控制。
