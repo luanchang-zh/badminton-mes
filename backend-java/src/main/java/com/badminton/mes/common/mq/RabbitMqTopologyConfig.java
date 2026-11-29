@@ -7,6 +7,10 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
+import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -14,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 第一阶段 RabbitMQ 拓扑与死信队列自动声明配置（仅在 {@code mes.mq.enabled=true} 时激活）。
+ * 第一阶段 RabbitMQ 拓扑、重试拦截与死信队列自动声明配置（仅在 {@code mes.mq.enabled=true} 时激活）。
  */
 @Configuration
 @EnableRabbit
@@ -24,6 +28,26 @@ public class RabbitMqTopologyConfig {
     @Bean
     public MessageConverter mesRabbitMessageConverter(ObjectMapper objectMapper) {
         return new MesJacksonMessageConverter(objectMapper);
+    }
+
+    @Bean
+    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ConnectionFactory connectionFactory,
+            MessageConverter mesRabbitMessageConverter,
+            MesMqProperties mqProperties) {
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+        factory.setConnectionFactory(connectionFactory);
+        factory.setMessageConverter(mesRabbitMessageConverter);
+        var retryInterceptor = RetryInterceptorBuilder.stateless()
+                .maxRetries(Math.max(1, mqProperties.getRetryMaxAttempts() - 1))
+                .backOffOptions(mqProperties.getRetryInitialIntervalMs(), 2.0, 10_000L)
+                .recoverer(new RejectAndDontRequeueRecoverer())
+                .build();
+        factory.setContainerCustomizer(container -> {
+            container.setDefaultRequeueRejected(false);
+            container.setAdviceChain(retryInterceptor);
+        });
+        return factory;
     }
 
     @Bean

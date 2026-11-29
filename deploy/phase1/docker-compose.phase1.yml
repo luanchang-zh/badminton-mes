@@ -137,7 +137,10 @@ services:
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
       MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      MES_DISTRIBUTED_LOCK_ENABLED: ${MES_DISTRIBUTED_LOCK_ENABLED:-true}
       MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
+      MES_WAGE_RMI_HOST: ${MES_WAGE_RMI_HOST:-rmi-service}
+      MES_WAGE_RMI_PORT: ${MES_WAGE_RMI_PORT:-1099}
       MES_ERP_MODE: ${MES_ERP_MODE:-mock}
       MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
       MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
@@ -188,7 +191,10 @@ services:
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
       MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      MES_DISTRIBUTED_LOCK_ENABLED: ${MES_DISTRIBUTED_LOCK_ENABLED:-true}
       MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
+      MES_WAGE_RMI_HOST: ${MES_WAGE_RMI_HOST:-rmi-service}
+      MES_WAGE_RMI_PORT: ${MES_WAGE_RMI_PORT:-1099}
       MES_ERP_MODE: ${MES_ERP_MODE:-mock}
       MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
       MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
@@ -255,9 +261,10 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
-      MES_MAIN_CLASS: ${MES_RAG_MAIN_CLASS:-}
-      SPRING_PROFILES_ACTIVE: ${MES_RAG_PROFILES:-dev}
-      SPRING_FLYWAY_ENABLED: "false"
+      MES_MAIN_CLASS: ${MES_RAG_MAIN_CLASS:-com.badminton.bootstrap.rag.RagServiceApplication}
+      SPRING_PROFILES_ACTIVE: ${MES_RAG_PROFILES:-dev,rag}
+      MES_SERVER_PORT: "8080"
+      SPRING_FLYWAY_ENABLED: "true"
       MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
       MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}

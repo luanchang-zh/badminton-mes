@@ -5,7 +5,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 import com.badminton.mes.common.exception.ServiceException;
+import com.badminton.mes.common.mq.CompletionOrderApprovedEvent;
+import com.badminton.mes.common.mq.DomainEventPublisher;
+import com.badminton.mes.common.mq.MesMqProperties;
 import com.badminton.mes.common.security.SecurityContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.badminton.mes.module.integration.service.CompletionOrderPublishService;
 import com.badminton.mes.module.integration.service.dto.ApprovedCompletionDTO;
 import com.badminton.mes.module.production.service.WorkOrderExecutionSummaryService;
@@ -55,6 +59,8 @@ public class SceneCompletionOrderServiceImpl implements SceneCompletionOrderServ
     private final CompletionSyncResultService syncResultService;
     private final WorkOrderExecutionSummaryService workOrderExecutionSummaryService;
     private final CompletionOrderPublishService completionOrderPublishService;
+    private final DomainEventPublisher domainEventPublisher;
+    private final MesMqProperties mqProperties;
 
     public SceneCompletionOrderServiceImpl(SceneCompletionOrderRepository orderRepository,
                                            SceneCompletionSyncRecordRepository syncRecordRepository,
@@ -64,6 +70,22 @@ public class SceneCompletionOrderServiceImpl implements SceneCompletionOrderServ
                                            CompletionSyncResultService syncResultService,
                                            WorkOrderExecutionSummaryService workOrderExecutionSummaryService,
                                            CompletionOrderPublishService completionOrderPublishService) {
+        this(orderRepository, syncRecordRepository, taskRepository, dataScopeService,
+                syncClient, syncResultService, workOrderExecutionSummaryService,
+                completionOrderPublishService, null, null);
+    }
+
+    @Autowired
+    public SceneCompletionOrderServiceImpl(SceneCompletionOrderRepository orderRepository,
+                                           SceneCompletionSyncRecordRepository syncRecordRepository,
+                                           SceneProductionTaskRepository taskRepository,
+                                           SceneDataScopeService dataScopeService,
+                                           CompletionSyncClient syncClient,
+                                           CompletionSyncResultService syncResultService,
+                                           WorkOrderExecutionSummaryService workOrderExecutionSummaryService,
+                                           CompletionOrderPublishService completionOrderPublishService,
+                                           DomainEventPublisher domainEventPublisher,
+                                           MesMqProperties mqProperties) {
         this.orderRepository = orderRepository;
         this.syncRecordRepository = syncRecordRepository;
         this.taskRepository = taskRepository;
@@ -72,6 +94,8 @@ public class SceneCompletionOrderServiceImpl implements SceneCompletionOrderServ
         this.syncResultService = syncResultService;
         this.workOrderExecutionSummaryService = workOrderExecutionSummaryService;
         this.completionOrderPublishService = completionOrderPublishService;
+        this.domainEventPublisher = domainEventPublisher;
+        this.mqProperties = mqProperties;
     }
 
     /** 创建一张与生产任务一一对应的完工单草稿；重复请求返回已有单据。 */
@@ -155,6 +179,20 @@ public class SceneCompletionOrderServiceImpl implements SceneCompletionOrderServ
             workOrderExecutionSummaryService.addApprovedCompletion(
                     order.getWorkOrderId(), order.getFinishQuantity());
             completionOrderPublishService.publishApproved(toApprovedCompletion(order, task));
+            if (mqProperties != null && mqProperties.isEnabled() && domainEventPublisher != null) {
+                CompletionOrderApprovedEvent event = CompletionOrderApprovedEvent.create(order.getAuditBy());
+                event.setCompletionOrderId(order.getId());
+                event.setFinishNo(order.getFinishNo());
+                event.setTaskId(order.getTaskId());
+                event.setWorkOrderId(order.getWorkOrderId());
+                event.setProductId(order.getProductId());
+                event.setBatchNo(order.getBatchNo());
+                event.setFinishQuantity(order.getFinishQuantity());
+                event.setGoodQuantity(order.getGoodQuantity());
+                event.setDefectQuantity(order.getDefectQuantity());
+                event.setIdempotencyKey("FINISH:" + order.getFinishNo() + ":" + TARGET_SYSTEM);
+                domainEventPublisher.publishAfterCommit(event);
+            }
         }
         orderRepository.save(order);
     }
@@ -165,14 +203,25 @@ public class SceneCompletionOrderServiceImpl implements SceneCompletionOrderServ
     @Override
     public void sync(Long id) {
         SceneCompletionOrderEntity order = requireOrder(id);
+        doSync(order);
+    }
+
+    @Override
+    public void syncFromMq(Long id) {
+        SceneCompletionOrderEntity order = orderRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new ServiceException(SceneErrorCodeConstants.COMPLETION_NOT_EXISTS));
+        doSync(order);
+    }
+
+    private void doSync(SceneCompletionOrderEntity order) {
         if (!Integer.valueOf(FINISH_STATUS_APPROVED).equals(order.getFinishStatus())) {
             invalidStatus();
         }
 
         String idempotencyKey = "FINISH:" + order.getFinishNo() + ":" + TARGET_SYSTEM;
         SceneCompletionSyncRecordEntity record = syncRecordRepository
-                .findByFinishOrderIdAndTargetSystemAndDeletedFalse(id, TARGET_SYSTEM)
-                .orElseGet(() -> newRecord(id, idempotencyKey));
+                .findByFinishOrderIdAndTargetSystemAndDeletedFalse(order.getId(), TARGET_SYSTEM)
+                .orElseGet(() -> newRecord(order.getId(), idempotencyKey));
         if (Integer.valueOf(SYNC_STATUS_SUCCESS).equals(record.getSyncStatus())) {
             return;
         }
