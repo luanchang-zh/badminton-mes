@@ -12,7 +12,7 @@ import java.util.Optional;
 import com.badminton.mes.common.exception.ServiceException;
 import com.badminton.mes.module.system.constants.SystemErrorCodeConstants;
 import com.badminton.mes.module.system.dal.entity.WechatUserBindingEntity;
-import com.badminton.mes.module.system.dal.redis.LoginSessionRedisDAO;
+import com.badminton.mes.common.security.LoginSessionRedisDAO;
 import com.badminton.mes.module.system.dal.repository.WechatUserBindingRepository;
 
 import org.junit.jupiter.api.BeforeEach;

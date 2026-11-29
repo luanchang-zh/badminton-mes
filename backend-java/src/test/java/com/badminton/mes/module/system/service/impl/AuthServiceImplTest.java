@@ -13,8 +13,8 @@ import com.badminton.mes.module.system.controller.vo.AuthPasswordReqVO;
 import com.badminton.mes.module.system.dal.entity.RoleEntity;
 import com.badminton.mes.module.system.dal.entity.UserEntity;
 import com.badminton.mes.module.system.dal.entity.UserRoleEntity;
-import com.badminton.mes.module.system.dal.redis.LoginSessionRedisDAO;
-import com.badminton.mes.module.system.dal.redis.SystemRedisKeyConstants;
+import com.badminton.mes.common.security.LoginSessionRedisDAO;
+import com.badminton.mes.common.security.LoginRedisKeyConstants;
 import com.badminton.mes.module.system.dal.repository.RoleRepository;
 import com.badminton.mes.module.system.dal.repository.UserRepository;
 import com.badminton.mes.module.system.dal.repository.UserRoleRepository;
@@ -179,7 +179,7 @@ class AuthServiceImplTest {
         when(passwordEncoder.matches("admin123", user.getPassword())).thenReturn(false);
         // 第 5 次失败，达到锁定阈值
         when(loginSessionRedisDAO.recordLoginFail(USER_NO))
-                .thenReturn((long) SystemRedisKeyConstants.LOGIN_FAIL_MAX);
+                .thenReturn((long) LoginRedisKeyConstants.LOGIN_FAIL_MAX);
 
         assertThatThrownBy(() -> authService.login(buildLoginReq()))
                 .isInstanceOfSatisfying(ServiceException.class, ex ->
