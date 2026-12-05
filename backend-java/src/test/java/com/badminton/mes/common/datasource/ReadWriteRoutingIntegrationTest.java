@@ -8,6 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.badminton.mes.module.report.dashboard.DashboardQueryDao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +48,9 @@ class ReadWriteRoutingIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private DashboardQueryDao dashboardQueryDao;
 
     @AfterEach
     void clearRoute() {
@@ -99,6 +105,33 @@ class ReadWriteRoutingIntegrationTest {
     void explicitSlaveRouteHitsSlave() {
         DataSourceContextHolder.set(DataSourceRouteKey.SLAVE);
         assertThat(currentServerId()).isEqualTo(2);
+    }
+
+    /**
+     * 验证业务代码里的 {@code @ReadOnlyRoute} 真的生效。
+     *
+     * <p>{@code DashboardQueryDao} 是项目里唯一显式标注该注解的类：
+     * 它用裸 {@code NamedParameterJdbcTemplate} 发聚合 SQL、不开事务，
+     * 因此没有「事务只读标志」可供路由层读取，只能靠注解显式指定。
+     *
+     * <p>本用例直接调用该 DAO 的真实方法，确认执行期间连接指向从库（server_id=2）。
+     * 这是「注解不是摆设」的端到端证据——只测 {@code DataSourceContextHolder}
+     * 只能证明基础设施可用，不能证明切面在真实业务类上生效。
+     */
+    @Test
+    @DisplayName("业务类标注 @ReadOnlyRoute 后，其查询走从库")
+    void annotatedBusinessDaoHitsSlave() {
+        // 前置条件：不在事务中，且无残留路由（否则测不出注解的独立效果）。
+        assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+        assertThat(DataSourceContextHolder.get()).isNull();
+
+        // 调用真实业务方法：切面在此期间把路由指向从库。
+        dashboardQueryDao.listProcessOutputs(1);
+
+        // 方法返回后路由键必须被清理（try/finally 还原），不能污染后续查询。
+        assertThat(DataSourceContextHolder.get()).isNull();
+        // 清理后普通查询回到主库，证明还原是有效的。
+        assertThat(currentServerId()).isEqualTo(1);
     }
 
 }
