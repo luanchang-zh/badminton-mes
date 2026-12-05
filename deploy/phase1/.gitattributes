@@ -1,0 +1,10 @@
+# MySQL / Nginx 配置必须保持 LF 换行。
+#
+# Windows 下 Git 默认可能把文本文件转成 CRLF，而 MySQL 解析 .cnf 时
+# 行尾的 \r 会附在值后面，导致 server-id = 2 变成无法解析的值，
+# MySQL 静默回退默认值 1 —— 从库 server-id 与主库冲突，复制直接起不来，
+# 且不报任何错误，极难定位。
+*.cnf   text eol=lf
+*.sql   text eol=lf
+*.conf  text eol=lf
+*.inc   text eol=lf

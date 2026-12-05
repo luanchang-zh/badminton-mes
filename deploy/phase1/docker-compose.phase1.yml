@@ -1,17 +1,36 @@
 # ==============================================================================
 # 羽毛球 MES 第一阶段分布式实训 15 容器统一编排（成员 A 独占维护）
 #
-# 目录挂载约定严格对齐成员 B（feat/phase1-g2-b-config）：
-#   - mysql-master: ./mysql/master:/etc/mysql/conf.d:ro + ./mysql/init
-#   - mysql-slave:  ./mysql/slave:/etc/mysql/conf.d:ro（不挂 init，不跑 Flyway）
+# 目录挂载约定：
+#   - mysql-master: ./mysql/init:/docker-entrypoint-initdb.d:ro（仅复制账号脚本；
+#                   server 参数改用 command 传参，理由见下方注释）
 #   - nginx-lb:     ./nginx:/etc/nginx/templates:ro + ./nginx/conf.d:/etc/nginx/conf.d
 # ==============================================================================
 
 services:
 
   # -------------------- 1~2. MySQL 主从（1 主 1 从） --------------------
+  #
+  # 配置为何用 command 传参而不用挂载 .cnf：
+  # Windows 下 Docker Desktop 的 bind mount 会把文件权限呈现为 777，
+  # 而 MySQL 出于安全考虑会**静默忽略 world-writable 的配置文件**，
+  # 日志只留一行 "World-writable config file ... is ignored"，
+  # 结果就是 server-id 回退默认值 1、与主库冲突、复制起不来且无报错。
+  # 用 command 传 mysqld 参数则在 Linux/Windows/macOS 行为一致。
   mysql-master:
     image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/mysql:8.4
+    command:
+      - mysqld
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=604800
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --slow-query-log=1
+      - --long-query-time=1
     environment:
       TZ: Asia/Shanghai
       MYSQL_DATABASE: badminton_mes
@@ -20,7 +39,6 @@ services:
       MYSQL_PASSWORD: ${MES_DB_PASSWORD:-change-me}
     volumes:
       - mysql-master-data:/var/lib/mysql
-      - ./mysql/master:/etc/mysql/conf.d:ro
       - ./mysql/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${MES_P1_MYSQL_MASTER_PORT:-13307}:3306"
@@ -35,15 +53,31 @@ services:
 
   mysql-slave:
     image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/mysql:8.4
+    command:
+      - mysqld
+      - --server-id=2
+      - --relay-log=relay-bin
+      - --read-only=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=604800
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --slow-query-log=1
+      - --long-query-time=1
     environment:
       TZ: Asia/Shanghai
-      MYSQL_DATABASE: badminton_mes
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root}
-      MYSQL_USER: ${MES_DB_USERNAME:-mes}
-      MYSQL_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+      #
+      # 从库刻意不设 MYSQL_DATABASE / MYSQL_USER：
+      # MySQL 官方镜像会在首次初始化时按这两个变量建库建用户，这些 DDL 会写入从库本地
+      # binlog 与 GTID。随后从主库重放同样的 CREATE DATABASE / CREATE USER 时就会撞
+      # 「Operation CREATE USER failed for 'mes'@'%'」(errno 1396)，复制 SQL 线程直接停止。
+      # 正确做法是从库保持空实例，库、用户、表结构全部通过 binlog 重放获得。
     volumes:
       - mysql-slave-data:/var/lib/mysql
-      - ./mysql/slave:/etc/mysql/conf.d:ro
     ports:
       - "127.0.0.1:${MES_P1_MYSQL_SLAVE_PORT:-13308}:3306"
     depends_on:
