@@ -5,9 +5,10 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 
@@ -29,7 +30,10 @@ class ReadWriteRoutingConfigTest {
 
     /** 同时加载自动配置与本次配置类，模拟真实启动场景。 */
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(
+                    DataSourceAutoConfiguration.class,
+                    // 切面 bean 需要 AOP 自动配置启用；生产环境由 Boot 自动装配，这里显式打开。
+                    AopAutoConfiguration.class))
             .withUserConfiguration(ReadWriteRoutingConfig.class, PropertiesRegistrar.class)
             .withPropertyValues(
                     "spring.datasource.url=jdbc:h2:mem:routing-test;DB_CLOSE_DELAY=-1",
@@ -38,14 +42,19 @@ class ReadWriteRoutingConfigTest {
                     "spring.datasource.password=");
 
     /**
-     * 属性类注册器。
+     * 属性类与切面的注册器。
      *
      * <p>{@link ApplicationContextRunner} 不做组件扫描，因此生产代码里
-     * {@code @Component} 标注的 {@link ReadWriteRoutingProperties} 不会被自动注册，
-     * 需要在此显式声明，否则断言属性无法注入。
+     * {@code @Component} 标注的 {@link ReadWriteRoutingProperties} 与
+     * {@link ReadOnlyRouteAspect} 都不会被自动注册。这里用
+     * {@code @ComponentScan} 只扫描本包，让两者的 {@code @ConditionalOnProperty}
+     * 仍按真实条件生效（而不是被无条件注册，那样就测不出开关关闭时切面缺席）。
+     *
+     * <p>不使用 {@code @EnableConfigurationProperties}：属性类已经标了
+     * {@code @Component}，两种方式同时用会注册两个同类型 bean，导致注入歧义。
      */
     @Configuration
-    @EnableConfigurationProperties(ReadWriteRoutingProperties.class)
+    @ComponentScan(basePackageClasses = ReadOnlyRouteAspect.class)
     static class PropertiesRegistrar {
     }
 
@@ -78,6 +87,25 @@ class ReadWriteRoutingConfigTest {
                 .withPropertyValues("mes.datasource.read-write-routing.enabled=false")
                 .run(context ->
                         assertThat(context).doesNotHaveBean(ReadOnlyRouteAspect.class));
+    }
+
+    @Test
+    @DisplayName("开关打开时装配唯一的主数据源，类型是可关闭的路由代理")
+    void assemblesSingleRoutingDataSourceWhenEnabled() {
+        contextRunner
+                .withPropertyValues(
+                        "mes.datasource.read-write-routing.enabled=true",
+                        "mes.datasource.read-write-routing.slave-url=jdbc:h2:mem:routing-slave;DB_CLOSE_DELAY=-1",
+                        "mes.datasource.read-write-routing.slave-username=sa",
+                        "mes.datasource.read-write-routing.slave-password=")
+                .run(context -> {
+                    // 开关打开后容器中仍只能有一个 DataSource，避免 JPA 注入歧义。
+                    assertThat(context).hasSingleBean(DataSource.class);
+                    assertThat(context.getBean(DataSource.class))
+                            .isInstanceOf(CloseableRoutingDataSource.class);
+                    // 切面此时也应装配。
+                    assertThat(context).hasSingleBean(ReadOnlyRouteAspect.class);
+                });
     }
 
     @Test
