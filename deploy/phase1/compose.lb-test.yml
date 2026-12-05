@@ -1,0 +1,75 @@
+# ==============================================================================
+# 负载均衡实测专用：两个后端实例 + nginx-lb，用于验证三种算法。
+#
+# 用法：
+#   docker compose -f compose.lb-test.yml up -d
+#   然后按 nginx/README.md 切换 active.conf 并 reload
+#
+# 与主 compose 分离的原因：主 compose 的 backend-1 需要构建镜像（该项目的
+# spring-boot-gradle-plugin:4.0.7 在公共镜像缺失，容器内构建会失败），
+# 这里统一挂载宿主机已构建的 jar，专注验证 Nginx 分发行为。
+# ==============================================================================
+
+services:
+  backend-1:
+    image: docker.m.daocloud.io/library/eclipse-temurin:21-jre
+    container_name: lb-backend-1
+    environment: &backend-env
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_FLYWAY_ENABLED: "true"
+      MES_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/dev-migration
+      MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: mes
+      MES_DB_PASSWORD: change-me
+      MES_DB_SLAVE_USERNAME: mes
+      MES_DB_SLAVE_PASSWORD: change-me
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_MEMCACHED_SERVERS: memcached:11211
+      MES_MQ_ENABLED: "false"
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      # 便于用响应头区分节点：NodeId 会被 log4j2 之外的响应直接体现
+      MES_NODE_ID: backend-1
+      MES_SECURITY_AUTH_DISABLED: "true"
+      JAVA_OPTS: "-Xms512m -Xmx1g"
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-backend-1.0.0.jar:/app/app.jar:ro
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+    working_dir: /app
+    networks: [phase1-net]
+    restart: "no"
+
+  backend-2:
+    image: docker.m.daocloud.io/library/eclipse-temurin:21-jre
+    container_name: lb-backend-2
+    environment:
+      <<: *backend-env
+      SPRING_FLYWAY_ENABLED: "false"
+      MES_NODE_ID: backend-2
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-backend-1.0.0.jar:/app/app.jar:ro
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+    working_dir: /app
+    networks: [phase1-net]
+    restart: "no"
+
+  nginx-lb:
+    image: docker.m.daocloud.io/library/nginx:1.27-alpine
+    container_name: lb-nginx
+    volumes:
+      - ./nginx:/etc/nginx/templates:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    ports:
+      - "127.0.0.1:18080:80"
+    depends_on:
+      - backend-1
+      - backend-2
+    networks: [phase1-net]
+    restart: "no"
+
+networks:
+  phase1-net:
+    external: true
+    name: phase1_phase1-net

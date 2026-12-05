@@ -38,6 +38,32 @@ server {
         proxy_send_timeout 240s;
     }
 
+    # ---- 大屏 WebSocket ----
+    #
+    # 必须单独一条 location：WebSocket 握手需要 Upgrade/Connection 头，
+    # 且不能开 buffering，否则大屏推送会被 Nginx 缓冲而延迟可见。
+    # 独立于 /api/ 是为了避免 API 的缓存与缓冲策略影响长连接。
+    location /ws/ {
+        proxy_pass http://mes_backend;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 升级为 WebSocket 的必要三行
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # 长连接不能被缓冲，也不能被默认的 60s 读超时掐断
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+
+        add_header X-Upstream-Addr $upstream_addr always;
+    }
+
     # ---- 健康检查端点：演示时先用它确认后端存活 ----
     location = /lb-health {
         access_log off;
