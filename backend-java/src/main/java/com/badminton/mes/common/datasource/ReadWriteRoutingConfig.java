@@ -46,10 +46,10 @@ public class ReadWriteRoutingConfig {
      * @param readWriteRoutingProperties 从库连接参数与开关
      * @return 包了延迟代理的路由数据源
      */
-    @Bean
+    @Bean(destroyMethod = "close")
     @Primary
-    public DataSource dataSource(DataSourceProperties dataSourceProperties,
-                                 ReadWriteRoutingProperties readWriteRoutingProperties) {
+    public CloseableRoutingDataSource dataSource(DataSourceProperties dataSourceProperties,
+                                                 ReadWriteRoutingProperties readWriteRoutingProperties) {
         DataSource masterDataSource = buildMasterDataSource(dataSourceProperties);
         DataSource slaveDataSource = buildSlaveDataSource(readWriteRoutingProperties);
 
@@ -58,10 +58,7 @@ public class ReadWriteRoutingConfig {
 
         // 关键：延迟到第一条 SQL 执行时才真正取出连接，
         // 使事务开启时还未来得及确定的读写意图可以被正确路由。
-        LazyConnectionDataSourceProxy lazyProxy = new LazyConnectionDataSourceProxy(routingDataSource);
-        // 与主库保持同一套只读事务行为，避免代理层提前把连接标记为只读而影响写操作。
-        lazyProxy.setDefaultAutoCommit(true);
-        return lazyProxy;
+        return new CloseableRoutingDataSource(routingDataSource, masterDataSource, slaveDataSource);
     }
 
     /**

@@ -10,12 +10,21 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <p><b>路由优先级（从高到低）：</b>
  * <ol>
+ *   <li>写事务保护：只要当前处于写事务（{@code isSynchronizationActive() &&
+ *       !isCurrentTransactionReadOnly()}），无论有无显式路由键一律走【主库】；</li>
  *   <li>{@link DataSourceContextHolder} 中的显式路由键（由 {@code ReadOnlyRouteAspect}
  *       依据 {@link ReadOnlyRoute} 写入）；</li>
- *   <li>当前事务的只读标志 {@code TransactionSynchronizationManager.isCurrentTransactionReadOnly()}，
+ *   <li>当前事务的只读标志 {@code isCurrentTransactionReadOnly()}，
  *       使项目里已有的 {@code @Transactional(readOnly = true)} 无需改动即生效；</li>
  *   <li>兜底为主库，保证任何未标注的路径都不会误读从库。</li>
  * </ol>
+ *
+ * <p><b>为什么写事务保护必须排在显式路由之前（数据正确性红线）：</b>
+ * {@code LazyConnectionDataSourceProxy} 只在事务内**第一条真正执行的 SQL** 时确定目标库，
+ * 此后该事务的 Connection 就被钉死。若写事务里的第一个 SQL 恰好落在标注了
+ * {@link ReadOnlyRoute} 的方法上，整个事务的连接会被钉到从库，后续写操作要么被只读
+ * 从库拒绝、要么写进从库造成主从数据错乱。因此写事务内的一切读都必须留在主库——
+ * 这也正是「同一事务内读一律主库」这条规则的实现方式。
  *
  * <p><b>为什么必须在外面套 {@code LazyConnectionDataSourceProxy}：</b>
  * Spring 的事务拦截器在开启事务时就会向 DataSource 索取连接。如果本类直接暴露给
@@ -56,6 +65,13 @@ public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
      */
     @Override
     protected Object determineCurrentLookupKey() {
+        // 写事务保护：事务内一旦确定连接就无法再切换，故写事务内所有读必须留在主库，
+        // 否则写操作可能被路由到只读从库而失败或产生主从数据错乱。
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            return DataSourceRouteKey.MASTER;
+        }
+
         DataSourceRouteKey explicitRoute = DataSourceContextHolder.get();
         if (explicitRoute != null) {
             return explicitRoute;

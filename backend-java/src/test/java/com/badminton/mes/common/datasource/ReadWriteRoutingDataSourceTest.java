@@ -42,12 +42,24 @@ class ReadWriteRoutingDataSourceTest {
     }
 
     @Test
-    @DisplayName("显式路由键优先于事务只读标志")
-    void explicitRouteWins() {
+    @DisplayName("只读事务内的显式主库路由生效")
+    void explicitMasterRouteWinsInReadOnlyTransaction() {
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
         DataSourceContextHolder.set(DataSourceRouteKey.MASTER);
 
+        assertThat(determineLookupKey()).isEqualTo(DataSourceRouteKey.MASTER);
+    }
+
+    @Test
+    @DisplayName("写事务内的显式从库路由被覆盖为主库，避免连接被钉死在只读库")
+    void writeTransactionOverridesExplicitSlaveRoute() {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+        DataSourceContextHolder.set(DataSourceRouteKey.SLAVE);
+
+        // LazyConnectionDataSourceProxy 只在事务内第一条 SQL 时确定目标库，
+        // 若允许写事务的首个 SQL 走从库，整个事务的连接会被钉死到只读库。
         assertThat(determineLookupKey()).isEqualTo(DataSourceRouteKey.MASTER);
     }
 
