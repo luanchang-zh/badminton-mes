@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | `docker-compose.phase1.yml` | **成员 A 独占** | 15 容器统一编排（5 业务进程 + Tomcat/Nginx/Frontend + 中间件） |
 | `start-phase1.sh` / `stop-phase1.sh` | **成员 A 独占** | Ubuntu 环境按主从→Flyway→复制→多实例顺序一键启停 |
-| `mysql/`（`master/`、`slave/`、`init/`） | **成员 B 独占** | MySQL 主从分目录配置与复制账号初始化脚本 |
+| `mysql/init/` | **成员 B 独占** | 复制账号初始化脚本（主从参数已改由 compose 的 `command` 传入，见下） |
 | `nginx/`（`lb-*.conf`、`lb-common.inc`、`conf.d/`） | **成员 B 独占** | 三套负载均衡算法模板与运行时 `conf.d/active.conf` 挂载目录 |
 
 ---
@@ -14,15 +14,27 @@
 ## 一、与成员 B 前置（`feat/phase1-g2-b-config`）对齐的目录级挂载约定
 
 1. **`mysql-master`**：
-   - `./mysql/master:/etc/mysql/conf.d:ro`（`server-id = 1`、GTID + ROW Binlog）
+   - 主从参数通过 compose 的 `command` 直接传给 `mysqld`（`--server-id=1`、`--gtid-mode=ON` 等），
+     **不再挂载 `master.cnf`**
    - `./mysql/init:/docker-entrypoint-initdb.d:ro`（仅主库创建 `repl` 复制账号）
 2. **`mysql-slave`**：
-   - `./mysql/slave:/etc/mysql/conf.d:ro`（`server-id = 2`、`read_only = 1`、不挂载 `init/`）
+   - 参数同样通过 `command` 传入（`--server-id=2`、`--read-only=1`），不挂载 `init/`
+   - **刻意不设 `MYSQL_DATABASE` / `MYSQL_USER`**：否则镜像会在从库本地建库建用户，
+     DDL 写入本地 binlog，重放主库同名 `CREATE USER` 时报 `errno 1396` 中断复制
    - **从库不跑 Flyway**：连从库的进程均设置 `SPRING_FLYWAY_ENABLED=false`，避免产生本地 GTID 破坏复制一致性。
+
+> **为什么放弃 cnf 挂载**：Windows + Docker Desktop 的 bind mount 会把文件
+> 呈现为 777 权限，MySQL 出于安全会**静默忽略 world-writable 的配置文件**
+> （日志只有一行 `World-writable config file ... is ignored`）。
+> 表现为从库 `server-id` 仍是 1、复制起不来且无明确报错。
+> 详细排查过程见 `mysql/README.md`。
+
+
 3. **`nginx-lb`**：
    - `./nginx:/etc/nginx/templates:ro`（供三套模板 `include /etc/nginx/templates/lb-common.inc;`）
    - `./nginx/conf.d:/etc/nginx/conf.d`（运行期存放生效的 `active.conf`）
-   - **联调备注**：当前 `lb-common.inc` 代理 `/api/` 并支持 WebSocket 升级头；若后续需经 `18080` 直接代理 `/ws/dashboard`，由成员 B 在 `lb-common.inc` 补充 `location /ws/` 代理块即可，无需修改 `docker-compose.phase1.yml`。
+   - `lb-common.inc` 已同时代理 `/api/` 与 `/ws/`：前者用于业务接口，后者专供大屏 WebSocket
+     （独立 `proxy_buffering off` + 3600s 长超时，不能用 `/api/` 的 240s）。无需修改 `docker-compose.phase1.yml`。
 
 ---
 
