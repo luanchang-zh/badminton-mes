@@ -1,0 +1,46 @@
+{
+  "checks": [
+    {
+      "id": "gradle-test-full",
+      "cmd": "cmd /c \"cd /d backend-java && gradlew.bat test\"",
+      "cwd": "C:/Users/23156/Desktop/java/badminton-mes",
+      "exit_code": 0,
+      "passed": true,
+      "timed_out": false,
+      "duration_ms": 3556,
+      "git_tree": "dc1552e4bfb21ae92f217e7b7e3827f4de84e549ab0dbb64a27fce7dc95e7900",
+      "log_file": "C:/Users/23156/Desktop/java/badminton-mes/.flow/changes/b-g2-datasource-cache-skeleton/logs/gradle-test-full.log",
+      "output_tail": "> Task :compileJava UP-TO-DATE\r\n> Task :processResources UP-TO-DATE\r\n> Task :classes UP-TO-DATE\r\n> Task :compileTestJava UP-TO-DATE\r\n> Task :processTestResources UP-TO-DATE\r\n> Task :testClasses UP-TO-DATE\r\n> Task :test UP-TO-DATE\r\n\r\n[Incubating] Problems report is available at: file:///C:/Users/23156/Desktop/java/badminton-mes/backend-java/build/reports/problems/problems-report.html\r\n\nDeprecated Gradle features were used in this build, making it incompatible with Gradle 10.\n\nYou can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.\n\nFor more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.\r\n\r\nBUILD SUCCESSFUL in 2s\r\n5 actionable tasks: 5 up-to-date\r\nConsider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html\r\n",
+      "output_truncated": false,
+      "ran_at": "2026-12-05T08:01:03Z"
+    },
+    {
+      "id": "gradle-test-new-modules",
+      "cmd": "cmd /c \"cd /d backend-java && gradlew.bat test --tests com.badminton.mes.common.datasource.* --tests com.badminton.mes.common.cache.*\"",
+      "cwd": "C:/Users/23156/Desktop/java/badminton-mes",
+      "exit_code": 0,
+      "passed": true,
+      "timed_out": false,
+      "duration_ms": 17000,
+      "git_tree": "dc1552e4bfb21ae92f217e7b7e3827f4de84e549ab0dbb64a27fce7dc95e7900",
+      "log_file": "C:/Users/23156/Desktop/java/badminton-mes/.flow/changes/b-g2-datasource-cache-skeleton/logs/gradle-test-new-modules.log",
+      "output_tail": "> Task :compileJava UP-TO-DATE\r\n> Task :processResources UP-TO-DATE\r\n> Task :classes UP-TO-DATE\r\n> Task :compileTestJava UP-TO-DATE\r\n> Task :processTestResources UP-TO-DATE\r\n> Task :testClasses UP-TO-DATE\r\n> Task :test\r\n\r\n[Incubating] Problems report is available at: file:///C:/Users/23156/Desktop/java/badminton-mes/backend-java/build/reports/problems/problems-report.html\r\n\nDeprecated Gradle features were used in this build, making it incompatible with Gradle 10.\n\nYou can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.\n\nFor more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.\r\n\r\nBUILD SUCCESSFUL in 16s\r\n5 actionable tasks: 1 executed, 4 up-to-date\r\nConsider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html\r\nJava HotSpot(TM) 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended\n",
+      "output_truncated": false,
+      "ran_at": "2026-12-05T08:01:21Z"
+    },
+    {
+      "id": "gradle-test-dir",
+      "cmd": "cmd /c \"cd /d backend-java && gradlew.bat test\"",
+      "cwd": "C:/Users/23156/Desktop/java/badminton-mes",
+      "exit_code": 0,
+      "passed": true,
+      "timed_out": false,
+      "duration_ms": 216073,
+      "git_tree": "dc1552e4bfb21ae92f217e7b7e3827f4de84e549ab0dbb64a27fce7dc95e7900",
+      "log_file": "C:/Users/23156/Desktop/java/badminton-mes/.flow/changes/b-g2-datasource-cache-skeleton/logs/gradle-test-dir.log",
+      "output_tail": "> Task :compileJava UP-TO-DATE\r\n> Task :processResources UP-TO-DATE\r\n> Task :classes UP-TO-DATE\r\n> Task :compileTestJava UP-TO-DATE\r\n> Task :processTestResources UP-TO-DATE\r\n> Task :testClasses UP-TO-DATE\r\n> Task :test\r\n\r\n[Incubating] Problems report is available at: file:///C:/Users/23156/Desktop/java/badminton-mes/backend-java/build/reports/problems/problems-report.html\r\n\nDeprecated Gradle features were used in this build, making it incompatible with Gradle 10.\n\nYou can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.\n\nFor more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.\r\n\r\nBUILD SUCCESSFUL in 3m 35s\r\n5 actionable tasks: 1 executed, 4 up-to-date\r\nConsider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html\r\nJava HotSpot(TM) 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended\n",
+      "output_truncated": false,
+      "ran_at": "2026-12-05T08:04:58Z"
+    }
+  ]
+}
