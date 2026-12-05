@@ -19,9 +19,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Memcached 缓存装配")
 class MemcachedCacheConfigTest {
 
-    /** 只加载配置类，不启动完整应用上下文。 */
+    /**
+     * 只加载配置类，不启动完整应用上下文。
+     *
+     * <p>额外注册 ObjectMapper：真实客户端在 enabled=true 时需要它做 JSON 序列化，
+     * 而 ApplicationContextRunner 不做组件扫描、也不会自动装配 Jackson。
+     */
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(MemcachedCacheConfig.class);
+            .withUserConfiguration(MemcachedCacheConfig.class)
+            .withBean(tools.jackson.databind.ObjectMapper.class);
 
     @Test
     @DisplayName("开关缺失时装配空实现")

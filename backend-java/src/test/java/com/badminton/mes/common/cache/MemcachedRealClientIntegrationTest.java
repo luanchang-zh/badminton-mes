@@ -1,6 +1,7 @@
 package com.badminton.mes.common.cache;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.junit.jupiter.api.AfterAll;
@@ -56,9 +57,14 @@ class MemcachedRealClientIntegrationTest {
         properties.setOperationTimeout(Duration.ofMillis(1000));
         properties.setConnectionPoolSize(2);
 
+        // 用与生产一致的 ObjectMapper：它决定 JSON 字段命名与日期格式，
+        // 若测试用默认 new ObjectMapper()，可能与线上行为不一致而误判通过。
+        tools.jackson.databind.ObjectMapper objectMapper =
+                new tools.jackson.databind.ObjectMapper();
+
         config = new MemcachedCacheConfig();
-        rawClient = config.memcachedClient(properties);
-        cacheClient = config.memcachedCacheClient(rawClient, properties);
+        rawClient = config.memcachedClient(properties, objectMapper);
+        cacheClient = config.memcachedCacheClient(rawClient, properties, objectMapper);
     }
 
     @AfterAll
@@ -137,14 +143,99 @@ class MemcachedRealClientIntegrationTest {
     }
 
     @Test
-    @DisplayName("缓存类型不匹配时按未命中处理，不抛 ClassCastException")
-    void typeMismatchFallsBackToMiss() {
-        String key = KEY_PREFIX + "type-" + System.nanoTime();
-        cacheClient.set(key, 12345, Duration.ofMinutes(1));
+    @DisplayName("业务 POJO 能完整往返（回归：VO 未实现 Serializable 曾导致缓存永不命中）")
+    void businessPojoRoundTrip() {
+        String key = KEY_PREFIX + "pojo-" + System.nanoTime();
+        SampleBusinessVo original = new SampleBusinessVo(
+                42L, "PRD-001", "训练用羽毛球", LocalDateTime.of(2026, 12, 5, 10, 30, 0));
 
-        // 存的是 Integer，按 String 读应降级为未命中而不是抛异常。
-        Optional<String> cached = cacheClient.get(key, String.class);
+        cacheClient.set(key, original, Duration.ofMinutes(1));
+        Optional<SampleBusinessVo> cached = cacheClient.get(key, SampleBusinessVo.class);
 
-        assertThat(cached).isEmpty();
+        // 若返回空，说明序列化或反序列化链路断了。
+        // 这道断言就是本次「缓存永不命中」缺陷的回归防线：
+        // 旧实现用 JDK 序列化，SampleBusinessVo 未实现 Serializable，
+        // set 静默失败、get 永远为空，而只测 String 的用例完全发现不了。
+        assertThat(cached).isPresent();
+        assertThat(cached.get().getProductCode()).isEqualTo("PRD-001");
+        assertThat(cached.get().getCreateTime())
+                .isEqualTo(LocalDateTime.of(2026, 12, 5, 10, 30, 0));
+
+        cacheClient.delete(key);
+    }
+
+    @Test
+    @DisplayName("JSON 语义下写入 Long 可按 Long 读回，不会误判为类型不匹配")
+    void numericValueRoundTripsAsJson() {
+        String key = KEY_PREFIX + "num-" + System.nanoTime();
+        cacheClient.set(key, 12345L, Duration.ofMinutes(1));
+
+        // JSON 序列化下，数字以 JSON 文本存储，按 Long 反序列化能正确还原。
+        // 这条用例取代了旧的「类型不匹配降级」断言：
+        // 旧实现用 JDK 序列化时，Integer 与 String 的字节流互不兼容才会类型不匹配；
+        // 换成 JSON 后，同一个值可以按不同目标类型解析，这是 JSON 的正常语义。
+        Optional<Long> cached = cacheClient.get(key, Long.class);
+
+        assertThat(cached).contains(12345L);
+        cacheClient.delete(key);
+    }
+
+    /**
+     * 模拟业务 VO：普通 POJO，**刻意不实现 Serializable**。
+     *
+     * <p>项目里所有 controller/vo 都是这个形态。用它做往返测试，
+     * 才能暴露「transcoder 要求 Serializable」这类只影响真实业务对象的缺陷。
+     */
+    static class SampleBusinessVo {
+        /** 主键 */
+        private Long id;
+        /** 产品编码 */
+        private String productCode;
+        /** 产品名称 */
+        private String productName;
+        /** 创建时间（java.time 类型，JDK 序列化下跨版本不稳定，也是选 JSON 的理由之一） */
+        private LocalDateTime createTime;
+
+        SampleBusinessVo() {
+        }
+
+        SampleBusinessVo(Long id, String productCode, String productName, LocalDateTime createTime) {
+            this.id = id;
+            this.productCode = productCode;
+            this.productName = productName;
+            this.createTime = createTime;
+        }
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
+        }
+
+        public String getProductCode() {
+            return productCode;
+        }
+
+        public void setProductCode(String productCode) {
+            this.productCode = productCode;
+        }
+
+        public String getProductName() {
+            return productName;
+        }
+
+        public void setProductName(String productName) {
+            this.productName = productName;
+        }
+
+        public LocalDateTime getCreateTime() {
+            return createTime;
+        }
+
+        public void setCreateTime(LocalDateTime createTime) {
+            this.createTime = createTime;
+        }
     }
 }

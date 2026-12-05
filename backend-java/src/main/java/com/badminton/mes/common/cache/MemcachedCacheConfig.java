@@ -64,6 +64,8 @@ public class MemcachedCacheConfig {
      * 后台 IO 线程与连接，必须显式关闭，否则上下文关闭或测试多上下文时会泄漏线程。
      *
      * @param properties 缓存配置
+     * @param objectMapper JSON 序列化器（由 {@link #memcachedCacheClient} 使用，
+     *                     此处仅为保持两个 Bean 的依赖关系显式化）
      * @return XMemcached 客户端
      * @throws IOException 客户端构建失败（地址格式非法等）
      */
@@ -71,13 +73,24 @@ public class MemcachedCacheConfig {
     @ConditionalOnProperty(
             name = "mes.cache.memcached.enabled",
             havingValue = "true")
-    public MemcachedClient memcachedClient(MemcachedProperties properties) throws IOException {
+    public MemcachedClient memcachedClient(MemcachedProperties properties,
+                                           tools.jackson.databind.ObjectMapper objectMapper)
+            throws IOException {
         XMemcachedClientBuilder builder =
                 new XMemcachedClientBuilder(AddrUtil.getAddresses(properties.getServers()));
         // 连接池：每个节点保持固定数量的长连接，避免高频操作反复建连。
         builder.setConnectionPoolSize(properties.getConnectionPoolSize());
         // 操作超时按「未命中」处理，避免缓存慢拖垮业务线程。
         builder.setOpTimeout(properties.getOperationTimeout().toMillis());
+        // 关键：默认的 SerializingTranscoder 要求缓存对象实现 Serializable，
+        // 而项目里的 VO 都是普通 POJO，不换 transcoder 会导致每次写缓存都失败、
+        // 缓存永远不命中。
+        //
+        // 这里用 xmemcached 内置的 StringTranscoder：它只在协议层做 UTF-8 字串编解码，
+        // 对值类型没有任何要求。JSON 序列化由 XMemcachedCacheClient 用 ObjectMapper
+        // 完成（把对象转成 String 再存），因此不需要自定义 transcoder——
+        // 自研 transcoder 反而容易踩 CachedData 容量等协议细节。
+        builder.setTranscoder(new net.rubyeye.xmemcached.transcoders.StringTranscoder());
         MemcachedClient client = builder.build();
         logger.info("[Memcached 客户端已创建] servers: {}, poolSize: {}",
                 properties.getServers(), properties.getConnectionPoolSize());
@@ -87,8 +100,9 @@ public class MemcachedCacheConfig {
     /**
      * 缓存打开时装配基于 XMemcached 的缓存客户端。
      *
-     * @param memcachedClient XMemcached 客户端
+     * @param memcachedClient XMemcached 客户端（已配置 JSON transcoder）
      * @param properties      缓存配置
+     * @param objectMapper    JSON 序列化器
      * @return 缓存客户端
      */
     @Bean
@@ -96,7 +110,8 @@ public class MemcachedCacheConfig {
             name = "mes.cache.memcached.enabled",
             havingValue = "true")
     public MemcachedCacheClient memcachedCacheClient(MemcachedClient memcachedClient,
-                                                     MemcachedProperties properties) {
-        return new XMemcachedCacheClient(memcachedClient, properties);
+                                                     MemcachedProperties properties,
+                                                     tools.jackson.databind.ObjectMapper objectMapper) {
+        return new XMemcachedCacheClient(memcachedClient, properties, objectMapper);
     }
 }
