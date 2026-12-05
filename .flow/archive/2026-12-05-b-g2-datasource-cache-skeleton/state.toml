@@ -1,0 +1,56 @@
+name = "b-g2-datasource-cache-skeleton"
+phase = "archived"
+created_at = "2026-11-29T11:47:24Z"
+updated_at = "2026-12-05T08:06:31Z"
+original_request = """
+完成分支二：B 的 G2 代码骨架（读写分离 + Memcached 缓存）
+
+背景：G0（LoginSession 迁移到 common/security）与 G1（Log4j2 + spring-boot-starter-amqp）已由 A 和 C 合入 main，B 的代码骨架可以开始。
+
+要交付的内容：
+1. common/datasource/ 读写分离骨架
+   - ReadOnlyRoute 注解（标记只读方法）
+   - DataSourceContextHolder（ThreadLocal 保存当前路由键）
+   - ReadWriteRoutingDataSource extends AbstractRoutingDataSource
+   - 配置类：必须用 LazyConnectionDataSourceProxy 包住 RoutingDataSource，否则 144 处 @Transactional(readOnly=true) 的路由完全失效
+   - 开关 mes.datasource.read-write-routing.enabled 默认 false
+   - 开关关闭时必须保持原 bean 拓扑（不做任何包装），保证 181 个测试不受影响
+
+2. common/cache/ Memcached 骨架
+   - MemcachedCacheClient 接口（get / set / add / delete / getOrLoad）
+   - NoOpMemcachedCacheClient 空实现，默认装配
+   - 真实实现需要 xmemcached 依赖，但真实缓存的热点数据接入放到 W2，本次只做骨架
+   - 开关 mes.cache.memcached.enabled 默认 false
+
+3. application.yml 追加配置块
+   - mes.cache.memcached.*（enabled / servers / default-ttl-seconds）
+   - mes.datasource.read-write-routing.*（enabled / slave-url / slave-username / slave-password）
+   - 只追加不重排，块顺序按 mq -> wage -> erp -> cache -> datasource
+
+明确不做：
+- 不做 report-service 拆分（W4）
+- 不做 Memcached 真实热点数据接入（W2）
+- 不改动任何 dal/repository 目录
+- 不改 frontend-web/nginx.conf
+- 不改 WageSettlementServiceImpl / WageSettlementCalculator"""
+amends = []
+base_sha = "2083498fdda96ff595a98a81ae5a9baf1cc8af44"
+last_check_tree = "dc1552e4bfb21ae92f217e7b7e3827f4de84e549ab0dbb64a27fce7dc95e7900"
+verify_pack_tree = "dc1552e4bfb21ae92f217e7b7e3827f4de84e549ab0dbb64a27fce7dc95e7900"
+verify_pack_hash = "1701b103ff6721fe"
+verify_pack_round = 1
+verified_content_tree = "97e2b34e9b76867957378d64d63b1cb97bcac7f96b16973fab6935478ab41862"
+
+[failure_streak]
+last_failed_ids = []
+consecutive = 0
+total_failures = 0
+
+[[iterations]]
+iteration = 1
+verdict = "pass"
+failed_ids = []
+summary = "二轮独立只读验收通过：12 条验收标准全部 pass，三个 concern 均已修复并有测试锁定，完整测试 186 类/1125 用例/0 失败，三个 flow check 均 PASS 且无 stale。"
+pack_hash = "1701b103ff6721fe"
+pack_mismatch_overridden = false
+submitted_at = "2026-12-05T08:06:21Z"
