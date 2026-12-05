@@ -34,6 +34,14 @@ public class MemcachedProperties {
     private Duration operationTimeout = Duration.ofMillis(500);
 
     /**
+     * 每个 Memcached 节点的长连接数。
+     *
+     * <p>固定连接池避免高频操作反复建连；课设数据量下 4 条足够，
+     * 压测时可按并发量上调。
+     */
+    private int connectionPoolSize = 4;
+
+    /**
      * 是否启用真实 Memcached 客户端。
      *
      * @return true 启用
@@ -103,5 +111,23 @@ public class MemcachedProperties {
      */
     public void setOperationTimeout(Duration operationTimeout) {
         this.operationTimeout = operationTimeout;
+    }
+
+    /**
+     * 读取每节点长连接数。
+     *
+     * @return 连接数
+     */
+    public int getConnectionPoolSize() {
+        return connectionPoolSize;
+    }
+
+    /**
+     * 设置每节点长连接数。
+     *
+     * @param connectionPoolSize 连接数
+     */
+    public void setConnectionPoolSize(int connectionPoolSize) {
+        this.connectionPoolSize = connectionPoolSize;
     }
 }

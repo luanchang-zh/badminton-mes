@@ -107,7 +107,7 @@ mes:
   datasource:
     # 主从读写分离：默认关闭，关闭时不创建任何路由数据源，保持单库自动配置原样。
     read-write-routing:
-      enabled: ${MES_READ_WRITE_ROUTING_ENABLED:false}
+      enabled: ${MES_DATASOURCE_RW_ENABLED:false}
       # 仅在 enabled=true 时生效。默认指向 compose 中的从库容器。
       slave-url: ${MES_DB_SLAVE_URL:jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai}
       slave-username: ${MES_DB_SLAVE_USERNAME:${MES_DB_USERNAME:mes}}
