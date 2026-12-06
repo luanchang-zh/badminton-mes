@@ -12,7 +12,7 @@ import com.badminton.mes.module.report.dal.ReportQueryRows.ReportDetail;
 import com.badminton.mes.module.report.dal.ReportQueryRows.TraceTask;
 import com.badminton.mes.module.report.service.ProductTraceService;
 import com.badminton.mes.module.report.service.ReportDataScopeService;
-import com.badminton.mes.module.scene.dal.repository.SceneRepairWorkOrderRepository;
+import com.badminton.mes.module.report.dal.SceneRepairQueryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -28,14 +28,14 @@ public class ProductTraceServiceImpl implements ProductTraceService {
 
     private final ReportQueryRepository repository;
     private final ReportDataScopeService dataScopeService;
-    private final SceneRepairWorkOrderRepository repairRepository;
+    private final SceneRepairQueryRepository repairQueryRepository;
 
     public ProductTraceServiceImpl(ReportQueryRepository repository,
                                    ReportDataScopeService dataScopeService,
-                                   SceneRepairWorkOrderRepository repairRepository) {
+                                   SceneRepairQueryRepository repairQueryRepository) {
         this.repository = repository;
         this.dataScopeService = dataScopeService;
-        this.repairRepository = repairRepository;
+        this.repairQueryRepository = repairQueryRepository;
     }
 
     @Override
@@ -125,12 +125,16 @@ public class ProductTraceServiceImpl implements ProductTraceService {
             item.setIssuedQuantity(row.issuedQuantity());
             return item;
         }).toList());
-        result.setRepairRecords(repairRepository.findByBatchNoAndDeletedFalseOrderByCreatedTimeAsc(task.batchNo())
-                .stream().map(row -> {
+        // 用裸 SQL 投影查返修记录，避免 report 依赖 scene 模块的 JPA 实体，
+        // 否则 report-service 独立启动时必须连 scene 一起扫描，拆分失去意义。
+        result.setRepairRecords(
+                repairQueryRepository.listActiveRepairsByBatchNo(task.batchNo()).stream().map(row -> {
                     ProductTraceRespVO.OptionalSourceItem item = new ProductTraceRespVO.OptionalSourceItem();
-                    item.setSourceType("REPAIR"); item.setSourceId(row.getRepairNo());
-                    item.setSummary(row.getStatus() + "，返修数量 " + row.getRepairQuantity());
-                    item.setEventTime(row.getUpdatedTime()); return item;
+                    item.setSourceType("REPAIR");
+                    item.setSourceId(row.repairNo());
+                    item.setSummary(row.status() + "，返修数量 " + row.repairQuantity());
+                    item.setEventTime(row.updatedTime());
+                    return item;
                 }).toList());
         result.setQualityDefects(repository.listTraceQualityDefects(task).stream()
                 .map(this::toOptionalSourceItem).toList());

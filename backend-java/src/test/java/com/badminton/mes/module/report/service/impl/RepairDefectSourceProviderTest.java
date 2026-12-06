@@ -1,34 +1,40 @@
 package com.badminton.mes.module.report.service.impl;
 
-import com.badminton.mes.module.report.service.dto.ReportQueryCriteria;
-import com.badminton.mes.module.scene.dal.entity.SceneProductionTaskEntity;
-import com.badminton.mes.module.scene.dal.entity.SceneRepairWorkOrderEntity;
-import com.badminton.mes.module.scene.dal.repository.SceneProductionTaskRepository;
-import com.badminton.mes.module.scene.dal.repository.SceneRepairWorkOrderRepository;
-import org.junit.jupiter.api.Test;
-
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+
+import com.badminton.mes.module.report.dal.ReportQueryRows.SceneRepairRow;
+import com.badminton.mes.module.report.dal.ReportQueryRows.SceneTaskBrief;
+import com.badminton.mes.module.report.dal.SceneRepairQueryRepository;
+import com.badminton.mes.module.report.service.dto.ReportQueryCriteria;
+import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 返修复检不良来源的口径、范围过滤与数量上限测试。 @author 范家权 */
+/**
+ * 返修复检不良来源的口径、范围过滤与数量上限测试。
+ *
+ * <p>测试对象已从 scene 模块的 JPA Repository 改为
+ * {@link SceneRepairQueryRepository}（裸 SQL 投影），
+ * 因此这里用 {@link SceneRepairRow} / {@link SceneTaskBrief} 造数据，
+ * 不再构造 Entity——report 模块本来就不该依赖 Entity。
+ *
+ * @author 范家权
+ */
 class RepairDefectSourceProviderTest {
 
     @Test
     void continueRepairAndScrappedResultsContributeOccurrenceQuantity() {
-        SceneRepairWorkOrderRepository repairs = mock(SceneRepairWorkOrderRepository.class);
-        SceneProductionTaskRepository tasks = mock(SceneProductionTaskRepository.class);
-        SceneRepairWorkOrderEntity continueRepair = repair(1L, "CONTINUE_REPAIR", 4);
-        SceneRepairWorkOrderEntity scrapped = repair(2L, "SCRAPPED", 3);
-        when(repairs.findAllByDeletedFalseOrderByCreatedTimeAsc())
-                .thenReturn(List.of(continueRepair, scrapped));
-        when(tasks.findByIdAndDeletedFalse(101L)).thenReturn(Optional.of(task()));
+        SceneRepairQueryRepository repairs = mock(SceneRepairQueryRepository.class);
+        SceneRepairRow continueRepair = repair(1L, "CONTINUE_REPAIR", 4);
+        SceneRepairRow scrapped = repair(2L, "SCRAPPED", 3);
+        when(repairs.listAllActiveRepairs()).thenReturn(List.of(continueRepair, scrapped));
+        when(repairs.findActiveTaskById(101L)).thenReturn(Optional.of(task()));
 
-        var batch = new RepairDefectSourceProvider(repairs, tasks).load(criteria(), 10);
+        var batch = new RepairDefectSourceProvider(repairs).load(criteria(), 10);
 
         assertThat(batch.records()).extracting("sourceType", "occurrenceQuantity")
                 .containsExactly(tuple("REPAIR_RECHECK", 4L), tuple("REPAIR_RECHECK", 3L));
@@ -41,13 +47,12 @@ class RepairDefectSourceProviderTest {
 
     @Test
     void passedRecheckIsRetainedWithZeroDefectOccurrence() {
-        SceneRepairWorkOrderRepository repairs = mock(SceneRepairWorkOrderRepository.class);
-        SceneProductionTaskRepository tasks = mock(SceneProductionTaskRepository.class);
-        when(repairs.findAllByDeletedFalseOrderByCreatedTimeAsc())
+        SceneRepairQueryRepository repairs = mock(SceneRepairQueryRepository.class);
+        when(repairs.listAllActiveRepairs())
                 .thenReturn(List.of(repair(1L, "PASSED", 5)));
-        when(tasks.findByIdAndDeletedFalse(101L)).thenReturn(Optional.of(task()));
+        when(repairs.findActiveTaskById(101L)).thenReturn(Optional.of(task()));
 
-        var record = new RepairDefectSourceProvider(repairs, tasks)
+        var record = new RepairDefectSourceProvider(repairs)
                 .load(criteria(), 10).records().getFirst();
 
         assertThat(record.occurrenceQuantity()).isZero();
@@ -56,20 +61,19 @@ class RepairDefectSourceProviderTest {
 
     @Test
     void filtersMissingTasksOutOfScopeRowsAndHonorsLimit() {
-        SceneRepairWorkOrderRepository repairs = mock(SceneRepairWorkOrderRepository.class);
-        SceneProductionTaskRepository tasks = mock(SceneProductionTaskRepository.class);
-        SceneRepairWorkOrderEntity missingTask = repair(1L, "SCRAPPED", 1);
-        missingTask.setTaskId(999L);
-        SceneRepairWorkOrderEntity first = repair(2L, "SCRAPPED", 2);
-        SceneRepairWorkOrderEntity second = repair(3L, "SCRAPPED", 3);
-        when(repairs.findAllByDeletedFalseOrderByCreatedTimeAsc())
-                .thenReturn(List.of(missingTask, first, second));
-        when(tasks.findByIdAndDeletedFalse(999L)).thenReturn(Optional.empty());
-        when(tasks.findByIdAndDeletedFalse(101L)).thenReturn(Optional.of(task()));
+        SceneRepairQueryRepository repairs = mock(SceneRepairQueryRepository.class);
+        // 第一条任务不存在（历史脏数据），应被跳过；剩余两条受 limit=1 限制只取第一条。
+        SceneRepairRow missingTask = repair(1L, "SCRAPPED", 1, 999L);
+        SceneRepairRow first = repair(2L, "SCRAPPED", 2);
+        SceneRepairRow second = repair(3L, "SCRAPPED", 3);
+        when(repairs.listAllActiveRepairs()).thenReturn(List.of(missingTask, first, second));
+        when(repairs.findActiveTaskById(999L)).thenReturn(Optional.empty());
+        when(repairs.findActiveTaskById(101L)).thenReturn(Optional.of(task()));
 
-        var records = new RepairDefectSourceProvider(repairs, tasks).load(criteria(), 1).records();
+        var records = new RepairDefectSourceProvider(repairs).load(criteria(), 1).records();
 
-        assertThat(records).singleElement().satisfies(record -> assertThat(record.sourceId()).isEqualTo(2L));
+        assertThat(records).singleElement()
+                .satisfies(record -> assertThat(record.sourceId()).isEqualTo(2L));
     }
 
     private static ReportQueryCriteria criteria() {
@@ -78,27 +82,17 @@ class RepairDefectSourceProviderTest {
                 null, 101L, null, null, "BATCH-1", null);
     }
 
-    private static SceneRepairWorkOrderEntity repair(Long id, String result, int quantity) {
-        SceneRepairWorkOrderEntity repair = new SceneRepairWorkOrderEntity();
-        repair.setId(id);
-        repair.setTaskId(101L);
-        repair.setBatchNo("BATCH-1");
-        repair.setRecheckResult(result);
-        repair.setRecheckQuantity(quantity);
-        repair.setUpdatedTime(LocalDateTime.of(2026, 7, 17, 10, 0));
-        return repair;
+    private static SceneRepairRow repair(Long id, String result, int quantity) {
+        return repair(id, result, quantity, 101L);
     }
 
-    private static SceneProductionTaskEntity task() {
-        SceneProductionTaskEntity task = new SceneProductionTaskEntity();
-        task.setId(101L);
-        task.setTaskNo("TASK-101");
-        task.setWorkOrderNo("WO-101");
-        task.setProductId(30L);
-        task.setProductName("羽毛球");
-        task.setWorkshopId(10L);
-        task.setLineId(20L);
-        return task;
+    private static SceneRepairRow repair(Long id, String result, int quantity, Long taskId) {
+        return new SceneRepairRow(id, "REPAIR-" + id, taskId, "BATCH-1", quantity,
+                result, quantity, "PENDING", LocalDateTime.of(2026, 7, 17, 10, 0));
+    }
+
+    private static SceneTaskBrief task() {
+        return new SceneTaskBrief(101L, "TASK-101", "WO-101", 30L, "羽毛球", 10L, 20L);
     }
 
     private static org.assertj.core.groups.Tuple tuple(Object... values) {
