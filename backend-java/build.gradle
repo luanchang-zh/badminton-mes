@@ -90,3 +90,30 @@ tasks.register('stressTest', Test) {
 tasks.withType(JavaCompile).configureEach {
     options.release = 21
 }
+
+// ==============================================================================
+// 多启动类支持：主应用与 report-service 共用同一份代码与依赖，但各有独立入口。
+//
+// Spring Boot 的 bootJar 在 classpath 上存在多个 main 类时会失败
+// （Unable to find a single main class），因此必须显式指定。
+//
+// 这里打两个 jar：
+//   bootJar          -> 主应用（单体，含全部业务模块）
+//   bootReportJar    -> report-service（只读报表进程，端口 18093）
+// 两个 jar 共用同一套编译产物，运行时靠 spring.profiles.active=report 区分配置。
+// ==============================================================================
+
+bootJar {
+    archiveBaseName = 'badminton-mes-backend'
+    mainClass = 'com.badminton.mes.MesApplication'
+}
+
+tasks.register('bootReportJar', org.springframework.boot.gradle.tasks.bundling.BootJar) {
+    description = 'Builds the standalone report-service jar (read-only reporting process).'
+    group = 'build'
+    archiveBaseName = 'badminton-mes-report'
+    mainClass = 'com.badminton.mes.module.report.boot.ReportServiceApplication'
+    classpath = sourceSets.main.runtimeClasspath
+    // BootJar 需要显式告知目标 Java 版本，否则打包时会因该属性为空而失败。
+    targetJavaVersion = JavaVersion.VERSION_21
+}

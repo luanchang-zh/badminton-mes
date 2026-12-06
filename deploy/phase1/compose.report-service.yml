@@ -1,0 +1,52 @@
+# ==============================================================================
+# report-service 独立进程的本地验证编排
+#
+# 用途：验证「report 作为独立进程、只连从库、不依赖其他业务模块」。
+# 与主 compose 分离，原因同 compose.lb-test.yml：
+# 该项目依赖的 spring-boot-gradle-plugin:4.0.7 在公共镜像未同步，
+# 容器内跑 Gradle 构建会失败，这里统一挂载宿主机已构建的 jar。
+#
+# 用法：
+#   # 先构建 report 专用 jar
+#   cd backend-java && ./gradlew bootReportJar -x test
+#
+#   # 启动
+#   cd deploy/phase1 && docker compose -f compose.report-service.yml up -d
+#
+#   # 验证（鉴权默认开启，本地验证时用 MES_SECURITY_AUTH_DISABLED=true 关掉）
+#   curl http://127.0.0.1:18093/api/report/kanban/central
+#
+# 验收要点：
+#   1. 启动日志里只有 common + module.report 的 bean
+#   2. 从库 PROCESSLIST 能看到 report 的连接
+#   3. 主库看不到 report 的连接（证明只连从库）
+# ==============================================================================
+
+services:
+  report-service:
+    image: docker.m.daocloud.io/library/eclipse-temurin:21-jre
+    container_name: phase1-report-service
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: report
+      # 单数据源直连从库。注意这里只给 slave 参数，
+      # 刻意不给 MES_DB_URL（主库），从配置上杜绝误连主库。
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_USERNAME: mes
+      MES_DB_SLAVE_PASSWORD: change-me
+      # 本地验证时跳过鉴权；生产部署请去掉这行并配置真实 token 校验。
+      MES_SECURITY_AUTH_DISABLED: "true"
+      JAVA_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-report-1.0.0.jar:/app/app.jar:ro
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+    working_dir: /app
+    ports:
+      - "127.0.0.1:18093:18093"
+    networks: [phase1-net]
+    restart: "no"
+
+networks:
+  phase1-net:
+    external: true
+    name: phase1_phase1-net
