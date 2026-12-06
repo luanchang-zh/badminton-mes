@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>羽毛球 MES 第一阶段前端设计稿总览（实时大屏 + 必做组件）</title>
+  <style>
+    :root {
+      --bg: #f0f2f5;
+      --surface: #ffffff;
+      --border: #e4e7ed;
+      --text: #303133;
+      --sub: #606266;
+      --muted: #909399;
+      --primary: #286bb4;
+      --primary-hover: #1f5a9a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection { background: rgba(40, 107, 180, 0.18); }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    .topbar {
+      height: 56px;
+      background: #001529;
+      color: #fff;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .topbar__brand { display: flex; align-items: center; gap: 12px; }
+    .topbar__brand img { width: 32px; height: 32px; object-fit: contain; }
+    .topbar__brand span { font-size: 16px; font-weight: 600; }
+    .topbar__meta { font-size: 12px; color: rgba(255, 255, 255, 0.72); }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 24px 44px;
+    }
+    .hero-head h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 700;
+      color: #0f2942;
+      letter-spacing: -0.02em;
+    }
+    .hero-head p {
+      margin: 8px 0 0;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--sub);
+      max-width: 74ch;
+    }
+
+    .proposal-grid {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .proposal-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .preview-strip {
+      height: 148px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .preview-strip--v1 { background: #060d1a; color: #f1f5f9; }
+    .preview-strip--v2 { background: #f4f6f9; color: #0f2942; }
+    .preview-strip--v3 { background: #0b0f14; color: #f8fafc; }
+
+    .swatch-row { display: flex; gap: 6px; align-items: center; }
+    .swatch { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.35); }
+    .preview-mini-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr 1fr;
+      gap: 6px;
+      height: 54px;
+    }
+    .preview-mini-grid--v2 { grid-template-columns: 1.9fr 1fr; }
+    .preview-mini-grid--v3 { grid-template-columns: 0.85fr 1.15fr; }
+    .preview-block {
+      border-radius: 3px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .preview-strip--v1 .preview-block { background: #0c1729; }
+    .preview-strip--v2 .preview-block { background: #ffffff; border-color: #dbe2ec; }
+    .preview-strip--v3 .preview-block { background: #111822; border-color: #1e293b; }
+
+    .proposal-body {
+      padding: 18px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .proposal-body h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f2942;
+    }
+    .proposal-body p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--sub);
+    }
+    .spec-list {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 13px;
+      line-height: 1.75;
+      color: var(--text);
+      flex: 1;
+    }
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f0f2f5;
+    }
+    .btn-link {
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-link--primary { background: var(--primary); color: #fff; }
+    .btn-link--primary:hover { background: var(--primary-hover); }
+    .btn-link--outline { border: 1px solid #dcdfe6; background: #fff; color: var(--text); }
+    .btn-link--outline:hover { border-color: var(--primary); color: var(--primary); }
+
+    .compare-wrap {
+      margin-top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 18px 20px;
+    }
+    .compare-wrap h2 { margin: 0 0 12px; font-size: 16px; color: #0f2942; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f8fafc; color: var(--sub); font-weight: 600; }
+
+    @media (max-width: 1024px) {
+      .proposal-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__brand">
+      <img src="../../src/assets/images/sidebar-mes-logo-refined.webp" alt="羽毛球 MES 徽标" />
+      <span>羽毛球 MES · 第一阶段前端交互设计稿总览</span>
+    </div>
+    <div class="topbar__meta">实时数据大屏 (/screen) · Apache POI · Fastjson2 / Jackson · Log4j2</div>
+  </header>
+
+  <main class="container">
+    <div class="hero-head">
+      <h1>三套差异化前端设计方案对比</h1>
+      <p>
+        所有方案均严格对齐现有后端 DTO 与 API 契约（<code>DashboardOverviewRespVO</code>、<code>/ws/dashboard</code>、<code>/api/report/dashboard/export/{excel|word|ppt}</code>、<code>/api/integration/device_counts/batch_raw</code>、<code>PerfLoggingFilter</code> 三档日志），
+        支持点击「模拟报工 MQ 推送」观察大屏数字与图表实时跳变，也支持直接调试 Fastjson2 报文解析与 Log4j2 TraceId 串联。
+      </p>
+    </div>
+
+    <div class="proposal-grid">
+      <article class="proposal-col">
+        <div class="preview-strip preview-strip--v1">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;">深蓝精密工业中控风</strong>
+            <div class="swatch-row">
+              <span class="swatch" style="background:#060d1a;"></span>
+              <span class="swatch" style="background:#0c1729;"></span>
+              <span class="swatch" style="background:#38bdf8;"></span>
+              <span class="swatch" style="background:#10b981;"></span>
+            </div>
+          </div>
+          <div class="preview-mini-grid">
+            <div class="preview-block"></div>
+            <div class="preview-block" style="border-color:rgba(56,189,248,0.45);"></div>
+            <div class="preview-block"></div>
+          </div>
+        </div>
+        <div class="proposal-body">
+          <h2>方案一：Industrial Midnight</h2>
+          <p>与 MES 现有 <code>#001529</code> 侧栏同源的深蓝暗色中控台，必做组件页采用清爽浅色极简下划线标签结构。</p>
+          <ul class="spec-list">
+            <li><strong>大屏结构</strong>：顶部 5 项 KPI 横条 + 三栏对称指挥图阵（左工序/趋势 · 中全国飞线地图 · 右 OEE/不良）</li>
+            <li><strong>组件工作台</strong>：Hairline Underline Tabs 分页（POI 三列直出 / Fastjson2 双栏调试 / Log4j2 链路追踪）</li>
+            <li><strong>适用场景</strong>：车间中控大屏电视、大屏演示视频录制与习惯传统后台标签页的操作员</li>
+          </ul>
+          <div class="action-row">
+            <a class="btn-link btn-link--primary" href="./v1-industrial-midnight.html#screen">打开大屏视图</a>
+            <a class="btn-link btn-link--outline" href="./v1-industrial-midnight.html#components">打开组件台</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="proposal-col">
+        <div class="preview-strip preview-strip--v2">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;">明亮陶瓷精密工厂风</strong>
+            <div class="swatch-row">
+              <span class="swatch" style="background:#f4f6f9;"></span>
+              <span class="swatch" style="background:#ffffff;"></span>
+              <span class="swatch" style="background:#1d4ed8;"></span>
+              <span class="swatch" style="background:#059669;"></span>
+            </div>
+          </div>
+          <div class="preview-mini-grid preview-mini-grid--v2">
+            <div class="preview-block"></div>
+            <div class="preview-block" style="background:#eef2f7;"></div>
+          </div>
+        </div>
+        <div class="proposal-body">
+          <h2>方案二：Daylight Precision</h2>
+          <p>与现有 <code>KanbanBoardView.vue</code> 一脉相承的明亮白冷灰体系，高对比度，白光教室投影不发灰。</p>
+          <ul class="spec-list">
+            <li><strong>大屏结构</strong>：66% 主画布（KPI + 地图 + 24h 曲线 + 工序条图）+ 34% 右侧监测轨（OEE + 不良 + MQ 事件流）</li>
+            <li><strong>组件工作台</strong>：答辩一屏联排（顶部 POI 三联直出横幅 + 下方 Fastjson2 / Log4j2 双栏并排免切换）</li>
+            <li><strong>适用场景</strong>：明亮教室投影现场答辩、追求与现有业务后台视觉无缝统一</li>
+          </ul>
+          <div class="action-row">
+            <a class="btn-link btn-link--primary" href="./v2-daylight-precision.html#screen">打开大屏视图</a>
+            <a class="btn-link btn-link--outline" href="./v2-daylight-precision.html#components">打开组件台</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="proposal-col">
+        <div class="preview-strip preview-strip--v3">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;">曜石极简数据遥测风</strong>
+            <div class="swatch-row">
+              <span class="swatch" style="background:#0b0f14;"></span>
+              <span class="swatch" style="background:#111822;"></span>
+              <span class="swatch" style="background:#0ea5e9;"></span>
+              <span class="swatch" style="background:#22c55e;"></span>
+            </div>
+          </div>
+          <div class="preview-mini-grid preview-mini-grid--v3">
+            <div class="preview-block"></div>
+            <div class="preview-block" style="border-color:rgba(14,165,233,0.45);"></div>
+          </div>
+        </div>
+        <div class="proposal-body">
+          <h2>方案三：Obsidian Telemetry</h2>
+          <p>碳黑曜石底配合超大字重达成率数字与非对称双视觉带网格，信息密度最高、工程感最强。</p>
+          <ul class="spec-list">
+            <li><strong>大屏结构</strong>：上带（42% 核心达成率+24h 趋势 / 58% 大视野地图）+ 下带（工序 / 不良 / OEE 心跳流）</li>
+            <li><strong>组件工作台</strong>：左栏二级子导航，支持 POI 文件内容结构实时预览、Jackson vs Fastjson2 对比与 P50/P95 观测</li>
+            <li><strong>适用场景</strong>：突出工程架构技术深度、需要高频展示底层组件与报文/日志细节的评审</li>
+          </ul>
+          <div class="action-row">
+            <a class="btn-link btn-link--primary" href="./v3-obsidian-telemetry.html#screen">打开大屏视图</a>
+            <a class="btn-link btn-link--outline" href="./v3-obsidian-telemetry.html#components">打开组件台</a>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <section class="compare-wrap">
+      <h2>方案选型速查表</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>方案一：深蓝精密工业中控风</th>
+            <th>方案二：明亮陶瓷精密工厂风</th>
+            <th>方案三：曜石极简数据遥测风</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>大屏基调</strong></td>
+            <td>深海蓝 <code>#060d1a</code> + 羽翼蓝 <code>#38bdf8</code></td>
+            <td>陶瓷白 <code>#ffffff</code> + 钴蓝 <code>#1d4ed8</code></td>
+            <td>碳黑 <code>#0b0f14</code> + 天青 <code>#0ea5e9</code></td>
+          </tr>
+          <tr>
+            <td><strong>大屏信息骨架</strong></td>
+            <td>三栏对称指挥格局（地图居中）</td>
+            <td>66/34 主从焦点 + 右侧实时 MQ 事件流</td>
+            <td>双视觉带非对称 Bento + 超大达成率焦点</td>
+          </tr>
+          <tr>
+            <td><strong>POI 导出入口</strong></td>
+            <td>大屏顶栏下拉 + 工作台独立 3 列卡片</td>
+            <td>大屏顶栏三按钮直出 + 工作台顶部横幅直出</td>
+            <td>大屏顶栏弹出 + 工作台内置文件结构实时预览</td>
+          </tr>
+          <tr>
+            <td><strong>Fastjson2 + Log4j2</strong></td>
+            <td>下划线 Tab 切换，各自全屏深度操作</td>
+            <td>一屏左右双栏并排，答辩无需切页</td>
+            <td>左栏子导航，含 Jackson 对比表与 P50/P95 统计</td>
+          </tr>
+          <tr>
+            <td><strong>开发迁移成本</strong></td>
+            <td>中（大屏暗色独立主题，组件页直接复用 Element Plus）</td>
+            <td>最低（大屏与组件页全部沿用现系统亮色 Token）</td>
+            <td>中（大屏需精细栅格控制，组件控制台信息丰富）</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

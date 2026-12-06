@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案二：明亮陶瓷精密工厂风 — 羽毛球 MES 实时大屏与必做组件</title>
+  <script src="../../node_modules/echarts/dist/echarts.min.js"></script>
+  <script src="./assets/mock-data.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #f4f6f9;
+      --bg-rail: #eef2f7;
+      --surface: #ffffff;
+      --border: #dbe2ec;
+      --ink: #0f2942;
+      --ink-sub: #475569;
+      --ink-muted: #64748b;
+      --brand: #1d4ed8;
+      --brand-hover: #1e40af;
+      --emerald: #059669;
+      --amber: #b45309;
+      --danger: #dc2626;
+      --mes-aside: #001529;
+      --mes-primary: #286bb4;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background: var(--bg-canvas);
+      color: var(--ink);
+    }
+
+    ::selection { background: rgba(29, 78, 216, 0.16); color: var(--ink); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    button, input, textarea { font-family: inherit; font-size: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    /* 顶部评审条 */
+    .review-bar {
+      min-height: 44px;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      color: var(--ink-sub);
+      font-size: 12px;
+    }
+    .review-bar__left, .review-bar__right { display: flex; align-items: center; gap: 10px; }
+    .review-link {
+      color: var(--brand);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+    .review-link:hover { background: #eff6ff; }
+    .review-switch {
+      display: inline-flex;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .review-switch button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-sub);
+      padding: 4px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .review-switch button[aria-selected="true"] {
+      background: #ffffff;
+      color: var(--brand);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      font-weight: 600;
+    }
+    .review-pill {
+      padding: 4px 10px;
+      border: 1px solid #bfdbfe;
+      border-radius: 4px;
+      background: #eff6ff;
+      color: var(--brand);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+    }
+    .review-pill:hover { background: #dbeafe; }
+
+    .view-panel { display: none; height: calc(100vh - 44px); }
+    .view-panel.is-active { display: flex; flex-direction: column; }
+
+    /* ==================== 视图 1：明亮精密工厂大屏 ==================== */
+    .day-screen {
+      background: var(--bg-canvas);
+      overflow: hidden;
+    }
+    .day-header {
+      height: 54px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .day-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .day-brand img { width: 34px; height: 34px; object-fit: contain; }
+    .day-brand h1 { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink); }
+    .day-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .ws-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 4px;
+      background: #ecfdf5;
+      color: #047857;
+      font-weight: 500;
+    }
+    .ws-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); display: inline-block; }
+
+    .day-actions { display: flex; align-items: center; gap: 8px; }
+    .day-clock { font-size: 15px; font-weight: 700; color: var(--ink); margin-right: 6px; }
+    .btn-poi-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .btn-poi-group button {
+      border: 0;
+      background: #fff;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--ink-sub);
+      cursor: pointer;
+    }
+    .btn-poi-group button + button { border-left: 1px solid var(--border); }
+    .btn-poi-group button:hover { background: #eff6ff; color: var(--brand); }
+    .btn-day-primary {
+      height: 30px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--brand);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-day-primary:hover { background: var(--brand-hover); }
+
+    /* 非对称主从焦点布局 66% / 34% */
+    .day-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.9fr 1fr;
+    }
+    .day-main {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    .day-rail {
+      background: var(--bg-rail);
+      border-left: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    /* 无边界堆叠的 KPI 平面数据带 */
+    .kpi-band {
+      flex-shrink: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+    }
+    .kpi-band__item {
+      padding: 10px 14px;
+      transition: background-color 0.25s ease;
+    }
+    .kpi-band__item + .kpi-band__item { border-left: 1px solid var(--border); }
+    .kpi-band__item.is-flash { background: #eff6ff; }
+    .kpi-band__label { font-size: 12px; color: var(--ink-muted); }
+    .kpi-band__val {
+      margin-top: 3px;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+    .kpi-band__sub { margin-top: 4px; font-size: 11px; color: var(--ink-muted); }
+    .mini-bar {
+      height: 3px;
+      border-radius: 2px;
+      background: #e2e8f0;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .mini-bar > span { display: block; height: 100%; background: var(--brand); }
+
+    .main-mid-row {
+      flex: 1.35;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 12px;
+    }
+    .main-bottom-row {
+      flex: 0.85;
+      min-height: 0;
+    }
+
+    .white-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+    }
+    .box-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+    .box-head h2 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+    .box-head span { font-size: 12px; color: var(--ink-muted); }
+    .chart-fill { flex: 1; min-height: 0; width: 100%; }
+
+    /* 右侧监控轨 */
+    .rail-oee { flex: 0.95; min-height: 0; }
+    .rail-defect { flex: 1; min-height: 0; }
+    .rail-feed { flex: 1.05; min-height: 0; }
+
+    .feed-list {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+    .feed-row {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fafbfc;
+      font-size: 12px;
+    }
+    .feed-row__top {
+      display: flex;
+      justify-content: space-between;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .feed-row__msg { color: var(--ink); font-weight: 500; }
+    .tag-soft {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .tag-soft--blue { background: #eff6ff; color: var(--brand); }
+    .tag-soft--amber { background: #fffbeb; color: var(--amber); }
+
+    /* ==================== 视图 2：一屏联动必做组件工作台 ==================== */
+    .mes-shell {
+      flex-direction: row !important;
+      background: transparent;
+      overflow: hidden;
+    }
+    .mes-aside {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--mes-aside);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+    .mes-aside__logo {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .mes-aside__logo img { width: 32px; height: 32px; object-fit: contain; }
+    .mes-menu { list-style: none; padding: 8px 0; margin: 0; font-size: 13px; }
+    .mes-menu li { padding: 11px 20px; color: rgba(255, 255, 255, 0.68); }
+    .mes-menu li.is-active { background: #286bb4; color: #fff; font-weight: 500; }
+    .mes-main-wrap {
+      background: #f0f2f5; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .mes-header {
+      height: 56px;
+      background: #fff;
+      border-bottom: 1px solid #e4e7ed;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      font-size: 13px;
+    }
+    .mes-content {
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 顶部 POI 紧凑直出横幅 */
+    .poi-banner {
+      background: #fff;
+      border: 1px solid #e4e7ed;
+      border-radius: 6px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .poi-banner h1 { margin: 0; font-size: 17px; color: #303133; }
+    .poi-banner p { margin: 3px 0 0; font-size: 12px; color: #606266; }
+    .poi-banner__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mes-input {
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      background: #fff;
+      color: #303133;
+    }
+    .btn-mes-primary {
+      height: 34px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--mes-primary);
+      color: #fff;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .btn-mes-primary:hover { background: #1f5a9a; }
+    .btn-mes-plain {
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      background: #fff;
+      color: #303133;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn-mes-plain:hover { border-color: var(--mes-primary); color: var(--mes-primary); }
+
+    /* 下方双栏联排 */
+    .dual-bench {
+      flex: 1;
+      min-height: 460px;
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 14px;
+    }
+    .bench-pane {
+      background: #fff;
+      border: 1px solid #e4e7ed;
+      border-radius: 6px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    .bench-pane__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #f0f2f5;
+      padding-bottom: 10px;
+    }
+    .bench-pane__head h2 { margin: 0; font-size: 16px; color: #303133; }
+    .bench-pane__head span { font-size: 12px; color: #606266; }
+
+    .json-area {
+      width: 100%;
+      height: 190px;
+      padding: 10px 12px;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #f8fafc;
+      color: #1e293b;
+      resize: vertical;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .data-table th, .data-table td {
+      padding: 8px;
+      border-bottom: 1px solid #ebeef5;
+      text-align: left;
+    }
+    .data-table th { background: #f8fafc; color: #606266; font-weight: 600; }
+    .duration-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .duration-track {
+      width: 56px;
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .duration-track > span { display: block; height: 100%; background: var(--mes-primary); }
+    .duration-track--slow > span { background: var(--amber); }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 10px 16px;
+      border-radius: 6px;
+      background: #0f2942;
+      color: #fff;
+      font-size: 13px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      z-index: 60;
+    }
+    .toast.is-show { opacity: 1; transform: translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="review-bar">
+    <div class="review-bar__left">
+      <a class="review-link" href="./index.html">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M15 18l-6-6 6-6"/></svg>
+        返回方案总览
+      </a>
+      <span>方案二：明亮陶瓷精密工厂风（适合教室投影与日间调度）</span>
+    </div>
+    <div class="review-bar__right">
+      <div class="review-switch" role="tablist">
+        <button type="button" id="v2BtnScreen" role="tab" aria-selected="true">实时数据大屏 /screen</button>
+        <button type="button" id="v2BtnComp" role="tab" aria-selected="false">必做组件工作台（一屏联排）</button>
+      </div>
+      <button type="button" class="review-pill" id="v2GlobalMqBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        模拟报工 MQ 推送
+      </button>
+    </div>
+  </div>
+
+  <!-- 视图 1：浅色精密大屏 -->
+  <section id="v2Screen" class="view-panel day-screen is-active">
+    <header class="day-header">
+      <div class="day-brand">
+        <img src="../../src/assets/images/sidebar-mes-logo-refined.webp" alt="羽毛球 MES 徽标" />
+        <h1>羽毛球 MES 实时生产调度看板</h1>
+        <div class="day-status">
+          <span class="ws-badge"><i></i>WS /ws/dashboard 实时连接</span>
+          <span class="tabular">版本 v<strong id="v2Version">142</strong></span>
+          <span class="tabular" id="v2SnapshotTime">2026-12-06 14:25:18</span>
+        </div>
+      </div>
+      <div class="day-actions">
+        <span class="day-clock tabular" id="v2Clock">14:25:18</span>
+        <div class="btn-poi-group" aria-label="POI 快捷导出">
+          <button type="button" data-export="excel">导出 .xlsx</button>
+          <button type="button" data-export="word">导出 .docx</button>
+          <button type="button" data-export="ppt">导出 .pptx</button>
+        </div>
+        <button type="button" class="btn-day-primary" id="v2ScreenMqBtn">模拟报工推送</button>
+      </div>
+    </header>
+
+    <div class="day-body">
+      <div class="day-main">
+        <div class="kpi-band">
+          <div class="kpi-band__item">
+            <div class="kpi-band__label">当日计划量</div>
+            <div class="kpi-band__val tabular" id="v2Plan">18,600</div>
+            <div class="kpi-band__sub">单位：只 · 全车间排产</div>
+          </div>
+          <div class="kpi-band__item" id="v2FinishCell">
+            <div class="kpi-band__label">实时完工量</div>
+            <div class="kpi-band__val tabular" style="color:var(--brand);" id="v2Finish">15,240</div>
+            <div class="mini-bar"><span id="v2FinishBar" style="width:81.9%;"></span></div>
+          </div>
+          <div class="kpi-band__item" id="v2YieldCell">
+            <div class="kpi-band__label">整体良率</div>
+            <div class="kpi-band__val tabular" style="color:var(--emerald);" id="v2Yield">98.15%</div>
+            <div class="kpi-band__sub tabular">良品 <span id="v2Good">14,958</span> / 不良 <span id="v2Defect">282</span></div>
+          </div>
+          <div class="kpi-band__item">
+            <div class="kpi-band__label">在线设备数</div>
+            <div class="kpi-band__val tabular">44 <small style="font-size:13px;font-weight:500;color:var(--ink-muted);">/ 48</small></div>
+            <div class="kpi-band__sub">空闲 3 · 停机维护 1</div>
+          </div>
+          <div class="kpi-band__item">
+            <div class="kpi-band__label">待处理安灯</div>
+            <div class="kpi-band__val tabular" style="color:var(--amber);">2</div>
+            <div class="kpi-band__sub">紧急升级 1 条</div>
+          </div>
+        </div>
+
+        <div class="main-mid-row">
+          <div class="white-box">
+            <div class="box-head">
+              <h2>全国发运枢纽与基地分布</h2>
+              <span>宁波主产区 → 4 大区域分拨</span>
+            </div>
+            <div class="chart-fill" id="v2MapChart"></div>
+          </div>
+          <div class="white-box">
+            <div class="box-head">
+              <h2>24 小时产出与良率曲线</h2>
+              <span>白班/夜班双轴对比</span>
+            </div>
+            <div class="chart-fill" id="v2HourlyChart"></div>
+          </div>
+        </div>
+
+        <div class="main-bottom-row">
+          <div class="white-box">
+            <div class="box-head">
+              <h2>六大制球工序投入与良品对比</h2>
+              <span>选毛分级 → 成品包装全工艺链路</span>
+            </div>
+            <div class="chart-fill" id="v2ProcessChart"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="day-rail">
+        <div class="white-box rail-oee">
+          <div class="box-head">
+            <h2>设备综合稼动率</h2>
+            <span>OEE 91.7%</span>
+          </div>
+          <div class="chart-fill" id="v2OeeChart"></div>
+        </div>
+
+        <div class="white-box rail-defect">
+          <div class="box-head">
+            <h2>不良品原因结构</h2>
+            <span>累计 282 件</span>
+          </div>
+          <div class="chart-fill" id="v2DefectChart"></div>
+        </div>
+
+        <div class="white-box rail-feed">
+          <div class="box-head">
+            <h2>实时 MQ 事件与安灯动态</h2>
+            <span>dashboard.refresh 队列</span>
+          </div>
+          <div class="feed-list" id="v2FeedList"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 视图 2：一屏联排必做组件工作台 -->
+  <section id="v2Comp" class="view-panel mes-shell">
+    <aside class="mes-aside">
+      <div class="mes-aside__logo">
+        <img src="../../src/assets/images/sidebar-mes-logo-refined.webp" alt="MES" />
+        <span>羽毛球 MES</span>
+      </div>
+      <ul class="mes-menu">
+        <li>工作台</li>
+        <li>生产管理</li>
+        <li>计件工资</li>
+        <li>电子看板</li>
+        <li class="is-active">必做组件一屏联调</li>
+        <li>接口管理</li>
+      </ul>
+    </aside>
+
+    <div class="mes-main-wrap">
+      <header class="mes-header">
+        <div>接口与组件中心 / <strong>POI 导出 · Fastjson2 解析 · Log4j2 追踪</strong></div>
+        <button type="button" class="btn-mes-plain" id="v2JumpScreenBtn">切换全屏调度看板</button>
+      </header>
+
+      <main class="mes-content">
+        <div class="poi-banner">
+          <div>
+            <h1>Apache POI 三格式报表直出区</h1>
+            <p>一键下载生产进度与计件工资（.xlsx）、指定批次质量检验报告（.docx）与生产简报（.pptx）。</p>
+          </div>
+          <div class="poi-banner__actions">
+            <input type="text" class="mes-input tabular" id="v2BatchInput" value="B20261206-01" style="width:150px;" aria-label="质检批次号" />
+            <button type="button" class="btn-mes-primary" data-export="excel">导出 Excel (.xlsx)</button>
+            <button type="button" class="btn-mes-primary" data-export="word">导出 Word (.docx)</button>
+            <button type="button" class="btn-mes-primary" data-export="ppt">导出 PPT (.pptx)</button>
+          </div>
+        </div>
+
+        <div class="dual-bench">
+          <div class="bench-pane">
+            <div class="bench-pane__head">
+              <h2>Fastjson2 批量设备报文调试</h2>
+              <span>POST /api/integration/device_counts/batch_raw</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn-mes-plain" data-v2-sample="array">合法数组</button>
+              <button type="button" class="btn-mes-plain" data-v2-sample="wrapped">$.records 包装</button>
+              <button type="button" class="btn-mes-plain" data-v2-sample="mixed">混合失败样本</button>
+              <button type="button" class="btn-mes-primary" id="v2RunParseBtn" style="margin-left:auto;">解析并校验</button>
+            </div>
+            <textarea class="json-area" id="v2JsonEditor" aria-label="设备报文编辑器"></textarea>
+            <div id="v2ParseSummary" style="font-size:12px;color:#475569;"></div>
+            <div style="flex:1;overflow:auto;" id="v2ParseTableWrap"></div>
+          </div>
+
+          <div class="bench-pane">
+            <div class="bench-pane__head">
+              <h2>Log4j2 三档日志与慢接口耗时</h2>
+              <span>app.log · error.log · perf.log</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn-mes-plain" data-v2-log="ALL">全部</button>
+              <button type="button" class="btn-mes-plain" data-v2-log="perf.log">perf.log</button>
+              <button type="button" class="btn-mes-plain" data-v2-log="app.log">app.log</button>
+              <button type="button" class="btn-mes-plain" data-v2-log="error.log">error.log</button>
+              <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;margin-left:auto;">
+                <input type="checkbox" id="v2SlowCheck" /> 慢接口 (&gt;200ms)
+              </label>
+            </div>
+            <div style="flex:1;overflow:auto;">
+              <table class="data-table tabular">
+                <thead>
+                  <tr>
+                    <th>文件</th>
+                    <th>TraceId</th>
+                    <th>接口 / 链路</th>
+                    <th>耗时</th>
+                  </tr>
+                </thead>
+                <tbody id="v2LogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <div class="toast" id="v2Toast"></div>
+
+  <script>
+    (function () {
+      const state = window.MES_DASHBOARD_DATA();
+      const sim = window.MES_SIMULATOR;
+      echarts.registerMap('mes-china', window.MES_CHINA_GEO);
+
+      const charts = {};
+      const feeds = [
+        { time: '14:25:18', tag: 'MQ 刷新', cls: 'tag-soft--blue', msg: '快照 v142 已通过 /ws/dashboard 广播至在线大屏' },
+        { time: '14:24:46', tag: '报工入账', cls: 'tag-soft--blue', msg: '华东主产区·宁波基地 注胶烘干提交良品 +32 只' },
+        { time: '14:17:00', tag: '安灯监控', cls: 'tag-soft--amber', msg: 'AndonTimeoutScheduler 分布式锁巡检：2 条待处理，1 条紧急' }
+      ];
+
+      function chart(id) {
+        const el = document.getElementById(id);
+        if (!el || el.clientWidth === 0 || el.clientHeight === 0) return null;
+        charts[id] = charts[id] || echarts.init(el);
+        return charts[id];
+      }
+
+      function renderFeed() {
+        document.getElementById('v2FeedList').innerHTML = feeds.map((f) => `
+          <div class="feed-row">
+            <div class="feed-row__top">
+              <span class="tag-soft ${f.cls}">${f.tag}</span>
+              <span class="tabular">${f.time}</span>
+            </div>
+            <div class="feed-row__msg">${f.msg}</div>
+          </div>
+        `).join('');
+      }
+
+      function renderKpis(flash) {
+        const k = state.kpiSummary;
+        const pct = ((k.finishQuantity / k.planQuantity) * 100).toFixed(1);
+        document.getElementById('v2Version').textContent = state.version;
+        document.getElementById('v2SnapshotTime').textContent = state.snapshotTime;
+        document.getElementById('v2Plan').textContent = k.planQuantity.toLocaleString();
+        document.getElementById('v2Finish').textContent = k.finishQuantity.toLocaleString();
+        document.getElementById('v2FinishBar').style.width = Math.min(100, Number(pct)) + '%';
+        document.getElementById('v2Yield').textContent = k.yieldRate.toFixed(2) + '%';
+        document.getElementById('v2Good').textContent = k.goodQuantity.toLocaleString();
+        document.getElementById('v2Defect').textContent = k.defectQuantity.toLocaleString();
+        if (flash) {
+          ['v2FinishCell', 'v2YieldCell'].forEach((id) => {
+            const el = document.getElementById(id);
+            el.classList.add('is-flash');
+            setTimeout(() => el.classList.remove('is-flash'), 650);
+          });
+        }
+      }
+
+      function renderCharts() {
+        const mapChart = chart('v2MapChart');
+        if (mapChart) {
+          const origin = state.regionalFlows[0];
+          const lines = state.regionalFlows.slice(1).map((t) => ({
+            coords: [[origin.longitude, origin.latitude], [t.longitude, t.latitude]]
+          }));
+          mapChart.setOption({
+            tooltip: {
+              trigger: 'item',
+              formatter: (p) => {
+                if (p.data && p.data.meta) {
+                  const m = p.data.meta;
+                  return `${m.regionName}<br/>完工 ${m.finishQuantity.toLocaleString()} / 计划 ${m.planQuantity.toLocaleString()}<br/>良率 ${m.yieldRate}%`;
+                }
+                return p.name;
+              }
+            },
+            geo: {
+              map: 'mes-china',
+              zoom: 1.15,
+              center: [106, 35.5],
+              itemStyle: { areaColor: '#e2e8f0', borderColor: '#94a3b8', borderWidth: 1 },
+              emphasis: { itemStyle: { areaColor: '#dbeafe' }, label: { show: false } }
+            },
+            series: [
+              {
+                type: 'lines',
+                effect: { show: true, period: 4, trailLength: 0.2, color: '#1d4ed8', symbolSize: 4 },
+                lineStyle: { color: '#1d4ed8', width: 1.5, opacity: 0.5, curveness: 0.2 },
+                data: lines
+              },
+              {
+                type: 'effectScatter',
+                coordinateSystem: 'geo',
+                symbolSize: (v) => Math.max(9, Math.min(18, v[2] / 380)),
+                itemStyle: { color: '#059669' },
+                label: { show: true, position: 'right', formatter: '{b}', color: '#0f2942', fontSize: 11, fontWeight: 600 },
+                data: state.regionalFlows.map((r) => ({
+                  name: r.regionName.split('·')[1] || r.regionName,
+                  value: [r.longitude, r.latitude, r.finishQuantity],
+                  meta: r
+                }))
+              }
+            ]
+          });
+        }
+
+        const hourly = chart('v2HourlyChart');
+        if (hourly) {
+          hourly.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['产出量', '良率'], top: 0, textStyle: { color: '#475569', fontSize: 11 } },
+            grid: { left: 40, right: 42, top: 28, bottom: 24 },
+            xAxis: { type: 'category', data: state.hourlyTrends.map((h) => h.hourLabel), axisLabel: { color: '#64748b', fontSize: 10, interval: 3 } },
+            yAxis: [
+              { type: 'value', axisLabel: { color: '#64748b', fontSize: 11 }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+              { type: 'value', min: 96, max: 100, axisLabel: { color: '#059669', fontSize: 11, formatter: '{value}%' }, splitLine: { show: false } }
+            ],
+            series: [
+              { name: '产出量', type: 'bar', barWidth: 8, data: state.hourlyTrends.map((h) => h.outputQuantity), itemStyle: { color: '#93c5fd', borderRadius: [2, 2, 0, 0] } },
+              { name: '良率', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', data: state.hourlyTrends.map((h) => h.yieldRate), lineStyle: { color: '#059669', width: 2 } }
+            ]
+          });
+        }
+
+        const proc = chart('v2ProcessChart');
+        if (proc) {
+          proc.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            legend: { data: ['计划投入', '良品实绩'], top: 0, right: 8, textStyle: { color: '#475569', fontSize: 11 } },
+            grid: { left: 72, right: 20, top: 26, bottom: 18 },
+            xAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 11 }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+            yAxis: { type: 'category', inverse: true, data: state.processOutputs.map((p) => p.processName), axisLabel: { color: '#0f2942', fontSize: 11 } },
+            series: [
+              { name: '计划投入', type: 'bar', barWidth: 8, data: state.processOutputs.map((p) => p.inputQuantity), itemStyle: { color: '#cbd5e1', borderRadius: [0, 3, 3, 0] } },
+              { name: '良品实绩', type: 'bar', barWidth: 8, data: state.processOutputs.map((p) => p.goodQuantity), itemStyle: { color: '#1d4ed8', borderRadius: [0, 3, 3, 0] } }
+            ]
+          });
+        }
+
+        const oee = chart('v2OeeChart');
+        if (oee) {
+          oee.setOption({
+            series: [{
+              type: 'gauge',
+              startAngle: 180,
+              endAngle: 0,
+              radius: '105%',
+              center: ['50%', '72%'],
+              progress: { show: true, width: 14, itemStyle: { color: '#1d4ed8' } },
+              axisLine: { lineStyle: { width: 14, color: [[1, '#e2e8f0']] } },
+              axisTick: { show: false },
+              splitLine: { show: false },
+              axisLabel: { show: false },
+              pointer: { show: false },
+              detail: { offsetCenter: [0, '-10%'], fontSize: 24, fontWeight: 700, color: '#0f2942', formatter: '{value}%' },
+              data: [{ value: state.equipmentOee.utilizationRate }]
+            }]
+          });
+        }
+
+        const defect = chart('v2DefectChart');
+        if (defect) {
+          defect.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} 件 ({d}%)' },
+            legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: '#475569', fontSize: 11 } },
+            color: ['#1d4ed8', '#0ea5e9', '#059669', '#d97706', '#dc2626'],
+            series: [{
+              type: 'pie',
+              radius: ['46%', '72%'],
+              center: ['34%', '50%'],
+              label: { show: false },
+              data: state.defectReasons.map((d) => ({ name: d.defectName, value: d.quantity }))
+            }]
+          });
+        }
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('v2Toast');
+        el.textContent = msg;
+        el.classList.add('is-show');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('is-show'), 2600);
+      }
+
+      function triggerMq() {
+        const evt = sim.triggerReportMqEvent(state);
+        feeds.unshift({
+          time: evt.timeStr.slice(11),
+          tag: `v${evt.version} MQ 跳变`,
+          cls: 'tag-soft--blue',
+          msg: `${evt.regionName}「${evt.processName}」新增良品 +${evt.deltaGood} 只（Trace ${evt.traceId.slice(0, 8)}）`
+        });
+        if (feeds.length > 8) feeds.pop();
+        renderKpis(true);
+        renderFeed();
+        renderCharts();
+        showToast(`已触发大屏实时推送：v${evt.version}（+${evt.deltaGood} 只）`);
+      }
+
+      // 视图切换
+      const vScreen = document.getElementById('v2Screen');
+      const vComp = document.getElementById('v2Comp');
+      const bScreen = document.getElementById('v2BtnScreen');
+      const bComp = document.getElementById('v2BtnComp');
+
+      function switchView(mode) {
+        const isScreen = mode === 'screen';
+        vScreen.classList.toggle('is-active', isScreen);
+        vComp.classList.toggle('is-active', !isScreen);
+        bScreen.setAttribute('aria-selected', String(isScreen));
+        bComp.setAttribute('aria-selected', String(!isScreen));
+        if (isScreen) setTimeout(() => { renderCharts(); Object.values(charts).forEach((c) => c && c.resize()); }, 40);
+      }
+      bScreen.addEventListener('click', () => switchView('screen'));
+      bComp.addEventListener('click', () => switchView('components'));
+      document.getElementById('v2JumpScreenBtn').addEventListener('click', () => switchView('screen'));
+      if (window.location.hash === '#components') switchView('components');
+
+      document.getElementById('v2GlobalMqBtn').addEventListener('click', triggerMq);
+      document.getElementById('v2ScreenMqBtn').addEventListener('click', triggerMq);
+
+      document.querySelectorAll('[data-export]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const type = btn.getAttribute('data-export');
+          const batch = document.getElementById('v2BatchInput')?.value || 'B20261206-01';
+          showToast(`触发 Apache POI 导出（${type.toUpperCase()} · 批次 ${batch}）`);
+        });
+      });
+
+      // Fastjson2 解析
+      const editor = document.getElementById('v2JsonEditor');
+      function runV2Parse() {
+        const res = sim.parseDeviceBatchRaw(editor.value);
+        document.getElementById('v2ParseSummary').innerHTML = res.ok
+          ? `总计 <strong>${res.totalCount}</strong> 条 · 成功 <strong style="color:#059669;">${res.successCount}</strong> · 失败 <strong style="color:#dc2626;">${res.failedCount}</strong>`
+          : `<span style="color:#dc2626;">${res.errorMessage}</span>`;
+        if (!res.ok) {
+          document.getElementById('v2ParseTableWrap').innerHTML = '';
+          return;
+        }
+        let html = '<table class="data-table tabular"><thead><tr><th>externalKey</th><th>设备</th><th>良品/不良</th><th>状态</th></tr></thead><tbody>';
+        res.results.forEach((r) => {
+          html += `<tr><td>${r.externalKey}</td><td>${r.deviceCode}</td><td>${r.goodCount}/${r.defectCount}</td><td style="color:#059669;">${r.message}</td></tr>`;
+        });
+        res.errors.forEach((e) => {
+          html += `<tr><td>#${e.index} ${e.externalKey || '(空)'}</td><td colspan="2" style="color:#dc2626;">${e.message}</td><td style="color:#dc2626;">失败</td></tr>`;
+        });
+        html += '</tbody></table>';
+        document.getElementById('v2ParseTableWrap').innerHTML = html;
+      }
+      editor.value = sim.FASTJSON_SAMPLES.wrapped.payload;
+      runV2Parse();
+      document.querySelectorAll('[data-v2-sample]').forEach((b) => {
+        b.addEventListener('click', () => {
+          editor.value = sim.FASTJSON_SAMPLES[b.getAttribute('data-v2-sample')].payload;
+          runV2Parse();
+        });
+      });
+      document.getElementById('v2RunParseBtn').addEventListener('click', runV2Parse);
+
+      // Log4j2
+      let logFilter = 'ALL';
+      function renderV2Logs() {
+        const slow = document.getElementById('v2SlowCheck').checked;
+        const rows = sim.LOG4J2_ENTRIES.filter((r) => (logFilter === 'ALL' || r.file === logFilter) && (!slow || r.durationMs > 200));
+        document.getElementById('v2LogBody').innerHTML = rows.map((r) => {
+          const pct = Math.min(100, Math.round((r.durationMs / 320) * 100));
+          const isSlow = r.durationMs > 200;
+          return `<tr>
+            <td>${r.file}</td>
+            <td style="font-family:monospace;">${r.traceId.slice(0, 10)}</td>
+            <td>${r.method} ${r.uri}</td>
+            <td>
+              <div class="duration-bar">
+                <span class="duration-track ${isSlow ? 'duration-track--slow' : ''}"><span style="width:${pct}%"></span></span>
+                <span style="color:${isSlow ? '#b45309' : 'inherit'};font-weight:${isSlow ? 600 : 400}">${r.durationMs}ms</span>
+              </div>
+            </td>
+          </tr>`;
+        }).join('');
+      }
+      document.querySelectorAll('[data-v2-log]').forEach((b) => {
+        b.addEventListener('click', () => { logFilter = b.getAttribute('data-v2-log'); renderV2Logs(); });
+      });
+      document.getElementById('v2SlowCheck').addEventListener('change', renderV2Logs);
+      renderV2Logs();
+
+      function tick() {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, '0');
+        document.getElementById('v2Clock').textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+      }
+      tick();
+      setInterval(tick, 1000);
+
+      renderKpis(false);
+      renderFeed();
+      if (window.location.hash !== '#components') renderCharts();
+      window.addEventListener('resize', () => Object.values(charts).forEach((c) => c && c.resize()));
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# 知识库微服务（rag-service）独立配置：与主服务隔离 Flyway 历史表，防止抢锁。
+server:
+  port: ${MES_SERVER_PORT:18094}
+
+spring:
+  flyway:
+    locations: classpath:db/migration-rag
+    table: flyway_schema_history_rag
+    baseline-on-migrate: true
+
+mes:
+  andon:
+    timeout-scan-enabled: false
+  report:
+    dashboard:
+      mq-consumer-enabled: false

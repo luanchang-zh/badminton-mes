@@ -42,7 +42,7 @@ import static org.mockito.Mockito.*;
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect", "spring.flyway.enabled=false",
         "spring.jpa.properties.hibernate.type.preferred_boolean_jdbc_type=TINYINT",
         "spring.sql.init.mode=always",
-        "spring.sql.init.schema-locations=classpath:db/migration/V2026110801__create_rag_tenant_binding.sql,classpath:db/migration/V2026111301__create_rag_conversation.sql"
+        "spring.sql.init.schema-locations=classpath:db/migration-rag/V2026110801__create_rag_tenant_binding.sql,classpath:db/migration-rag/V2026111301__create_rag_conversation.sql"
 })
 class RagChatHttpTest {
     @Configuration(proxyBeanMethods = false)

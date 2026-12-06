@@ -56,9 +56,11 @@ mes:
   cache:
     memcached:
       enabled: false
+  # 默认关闭 MQ 消费，保持独立运行与单测零外部依赖；在 15 容器联调中通过环境变量开启大屏事件刷新。
   mq:
-    enabled: false
-  dashboard:
-    mq-consumer-enabled: false
+    enabled: ${MES_MQ_ENABLED:false}
+  report:
+    dashboard:
+      mq-consumer-enabled: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:false}
   andon:
     timeout-scan-enabled: false

@@ -85,6 +85,8 @@ mes:
   wage:
     calc:
       mode: ${MES_WAGE_CALC_MODE:local}
+      rmi-host: ${MES_WAGE_RMI_HOST:127.0.0.1}
+      rmi-port: ${MES_WAGE_RMI_PORT:11099}
   erp:
     # mock: 使用内置演示数据；remote: 通过 HTTP 读取真实 ERP 数据
     mode: ${MES_ERP_MODE:mock}
@@ -121,6 +123,9 @@ mes:
     dashboard:
       refresh-interval: ${MES_DASHBOARD_REFRESH_INTERVAL:30000}
       mq-consumer-enabled: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:false}
+  scheduling:
+    distributed-lock:
+      enabled: ${MES_DISTRIBUTED_LOCK_ENABLED:false}
   andon:
     timeout-scan-enabled: ${MES_ANDON_TIMEOUT_SCAN_ENABLED:true}
   scene:

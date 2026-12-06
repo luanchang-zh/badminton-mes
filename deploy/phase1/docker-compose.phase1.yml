@@ -171,7 +171,10 @@ services:
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
       MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      MES_DISTRIBUTED_LOCK_ENABLED: ${MES_DISTRIBUTED_LOCK_ENABLED:-true}
       MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
+      MES_WAGE_RMI_HOST: ${MES_WAGE_RMI_HOST:-rmi-service}
+      MES_WAGE_RMI_PORT: ${MES_WAGE_RMI_PORT:-1099}
       MES_ERP_MODE: ${MES_ERP_MODE:-mock}
       MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
       MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
@@ -222,7 +225,10 @@ services:
       MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
       MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
       MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      MES_DISTRIBUTED_LOCK_ENABLED: ${MES_DISTRIBUTED_LOCK_ENABLED:-true}
       MES_WAGE_CALC_MODE: ${MES_WAGE_CALC_MODE:-local}
+      MES_WAGE_RMI_HOST: ${MES_WAGE_RMI_HOST:-rmi-service}
+      MES_WAGE_RMI_PORT: ${MES_WAGE_RMI_PORT:-1099}
       MES_ERP_MODE: ${MES_ERP_MODE:-mock}
       MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
       MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
@@ -248,12 +254,13 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
-      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-}
-      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-dev}
+      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-com.badminton.mes.module.report.boot.ReportServiceApplication}
+      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-report}
+      MES_REPORT_PORT: "8080"
       SPRING_FLYWAY_ENABLED: "false"
-      MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
-      MES_DB_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
-      MES_DB_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
+      MES_DB_SLAVE_URL: ${MES_DB_SLAVE_URL:-jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai}
+      MES_DB_SLAVE_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
+      MES_DB_SLAVE_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
       MES_MQ_HOST: rabbitmq
@@ -289,9 +296,10 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
-      MES_MAIN_CLASS: ${MES_RAG_MAIN_CLASS:-}
-      SPRING_PROFILES_ACTIVE: ${MES_RAG_PROFILES:-dev}
-      SPRING_FLYWAY_ENABLED: "false"
+      MES_MAIN_CLASS: ${MES_RAG_MAIN_CLASS:-com.badminton.bootstrap.rag.RagServiceApplication}
+      SPRING_PROFILES_ACTIVE: ${MES_RAG_PROFILES:-dev,rag}
+      MES_SERVER_PORT: "8080"
+      SPRING_FLYWAY_ENABLED: "true"
       MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
       MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
@@ -454,6 +462,9 @@ services:
       args:
         DOCKER_MIRROR: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}
         NPM_REGISTRY: ${MES_NPM_REGISTRY:-https://registry.npmmirror.com}
+        VITE_AMAP_KEY: ${MES_AMAP_KEY:-${VITE_AMAP_KEY:-}}
+        VITE_AMAP_SECURITY_JS_CODE: ${MES_AMAP_SECURITY_JS_CODE:-${VITE_AMAP_SECURITY_JS_CODE:-}}
+        VITE_SCREEN_MAP_PROVIDER: ${MES_SCREEN_MAP_PROVIDER:-${VITE_SCREEN_MAP_PROVIDER:-auto}}
     image: badminton-mes/frontend:${MES_P1_IMAGE_TAG:-phase1}
     ports:
       - "${MES_BIND_ADDRESS:-0.0.0.0}:${MES_P1_FRONTEND_PORT:-80}:80"

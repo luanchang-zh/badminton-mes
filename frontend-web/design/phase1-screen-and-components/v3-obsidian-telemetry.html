@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案三：曜石极简数据遥测风 — 羽毛球 MES 实时大屏与必做组件</title>
+  <script src="../../node_modules/echarts/dist/echarts.min.js"></script>
+  <script src="./assets/mock-data.js"></script>
+  <style>
+    :root {
+      --obs-bg: #0b0f14;
+      --obs-surface: #111822;
+      --obs-surface-2: #161f2c;
+      --obs-border: #1e293b;
+      --obs-text: #f8fafc;
+      --obs-muted: #94a3b8;
+      --obs-cyan: #0ea5e9;
+      --obs-green: #22c55e;
+      --obs-amber: #f59e0b;
+      --obs-red: #ef4444;
+
+      --mes-aside: #001529;
+      --mes-bg: #f0f2f5;
+      --mes-border: #e4e7ed;
+      --mes-primary: #286bb4;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background: var(--obs-bg);
+      color: var(--obs-text);
+    }
+
+    ::selection { background: rgba(14, 165, 233, 0.28); color: #fff; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    button, input, textarea { font-family: inherit; font-size: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--obs-cyan);
+      outline-offset: 2px;
+    }
+
+    /* 评审切换栏 */
+    .review-bar {
+      min-height: 44px;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #070a0e;
+      border-bottom: 1px solid var(--obs-border);
+      color: #cbd5e1;
+      font-size: 12px;
+    }
+    .review-bar__left, .review-bar__right { display: flex; align-items: center; gap: 10px; }
+    .review-link {
+      color: #38bdf8;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+    .review-link:hover { background: rgba(14, 165, 233, 0.12); }
+    .review-switch {
+      display: inline-flex;
+      background: var(--obs-surface);
+      border: 1px solid var(--obs-border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .review-switch button {
+      border: 0;
+      background: transparent;
+      color: var(--obs-muted);
+      padding: 4px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .review-switch button[aria-selected="true"] {
+      background: var(--obs-cyan);
+      color: #031320;
+      font-weight: 600;
+    }
+    .review-pill {
+      padding: 4px 10px;
+      border: 1px solid rgba(14, 165, 233, 0.38);
+      border-radius: 4px;
+      background: rgba(14, 165, 233, 0.1);
+      color: #7dd3fc;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .review-pill:hover { background: rgba(14, 165, 233, 0.2); }
+
+    .view-panel { display: none; height: calc(100vh - 44px); }
+    .view-panel.is-active { display: flex; flex-direction: column; }
+
+    /* ==================== 视图 1：曜石双视觉带遥测大屏 ==================== */
+    .obs-screen {
+      background: var(--obs-bg);
+      padding: 10px 14px 12px;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .obs-topbar {
+      height: 46px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: var(--obs-surface);
+      border: 1px solid var(--obs-border);
+      border-radius: 6px;
+    }
+    .obs-brand { display: flex; align-items: center; gap: 10px; }
+    .obs-brand img { width: 28px; height: 28px; object-fit: contain; }
+    .obs-brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .obs-telemetry-meta {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--obs-muted);
+    }
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--obs-green);
+      display: inline-block;
+      margin-right: 6px;
+    }
+    .obs-actions { display: flex; align-items: center; gap: 8px; position: relative; }
+    .obs-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 4px;
+      border: 1px solid var(--obs-border);
+      background: var(--obs-surface-2);
+      color: #e2e8f0;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .obs-btn:hover { border-color: var(--obs-cyan); }
+    .obs-btn--accent {
+      background: var(--obs-cyan);
+      border-color: var(--obs-cyan);
+      color: #031320;
+      font-weight: 600;
+    }
+    .obs-btn--accent:hover { background: #38bdf8; }
+
+    .obs-poi-pop {
+      position: absolute;
+      top: 34px;
+      right: 0;
+      width: 220px;
+      background: var(--obs-surface-2);
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 6px;
+      display: none;
+      z-index: 30;
+      box-shadow: 0 14px 28px rgba(0, 0, 0, 0.55);
+    }
+    .obs-poi-pop.is-open { display: block; }
+    .obs-poi-pop button {
+      width: 100%;
+      text-align: left;
+      border: 0;
+      background: transparent;
+      color: #e2e8f0;
+      padding: 7px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .obs-poi-pop button:hover { background: rgba(14, 165, 233, 0.16); }
+
+    /* 第一视觉带 42% / 58% */
+    .band-upper {
+      flex: 1.18;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 0.78fr 1.12fr;
+      gap: 10px;
+    }
+    .upper-left {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .obs-card {
+      background: var(--obs-surface);
+      border: 1px solid var(--obs-border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .obs-card__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+    .obs-card__head h2 { margin: 0; font-size: 13px; font-weight: 600; color: #e2e8f0; }
+    .obs-card__head span { font-size: 12px; color: var(--obs-muted); }
+
+    /* 超大字重 KPI 矩阵 */
+    .hero-kpi-matrix {
+      display: grid;
+      grid-template-columns: 1.1fr 1.4fr;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .hero-rate-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 10px 14px;
+      background: var(--obs-surface);
+      border: 1px solid var(--obs-border);
+      border-radius: 6px;
+      transition: border-color 0.3s ease;
+    }
+    .hero-rate-box.is-flash { border-color: var(--obs-cyan); }
+    .hero-rate-box__label { font-size: 12px; color: var(--obs-muted); }
+    .hero-rate-box__num {
+      margin-top: 2px;
+      font-size: 40px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: var(--obs-cyan);
+    }
+    .hero-rate-box__sub { margin-top: 4px; font-size: 12px; color: #cbd5e1; }
+
+    .mini-kpi-grid {
+      background: var(--obs-surface);
+      border: 1px solid var(--obs-border);
+      border-radius: 6px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+    .mini-kpi-cell {
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .mini-kpi-cell:nth-child(even) { border-left: 1px solid var(--obs-border); }
+    .mini-kpi-cell:nth-child(n+3) { border-top: 1px solid var(--obs-border); }
+    .mini-kpi-cell span { font-size: 12px; color: var(--obs-muted); }
+    .mini-kpi-cell strong { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+    .map-wrap { position: relative; flex: 1; min-height: 0; }
+    .map-overlay-badge {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      padding: 8px 12px;
+      background: rgba(11, 15, 20, 0.85);
+      border: 1px solid var(--obs-border);
+      border-radius: 4px;
+      font-size: 12px;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+
+    /* 第二视觉带 三列不等宽 */
+    .band-lower {
+      flex: 0.88;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1fr;
+      gap: 10px;
+    }
+    .chart-box { flex: 1; min-height: 0; width: 100%; }
+
+    .heartbeat-row {
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid var(--obs-border);
+      font-size: 12px;
+      color: var(--obs-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    /* ==================== 视图 2：控制台侧栏工作台 ==================== */
+    .mes-shell {
+      flex-direction: row !important;
+      background: transparent;
+      color: #303133;
+      overflow: hidden;
+    }
+    .mes-aside {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--mes-aside);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+    .mes-aside__logo {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .mes-aside__logo img { width: 32px; height: 32px; object-fit: contain; }
+    .mes-menu { list-style: none; padding: 8px 0; margin: 0; font-size: 13px; }
+    .mes-menu li { padding: 11px 20px; color: rgba(255, 255, 255, 0.68); }
+    .mes-menu li.is-active { background: #286bb4; color: #fff; font-weight: 500; }
+
+    .mes-main-wrap {
+      background: #f0f2f5; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .mes-header {
+      height: 56px;
+      background: #fff;
+      border-bottom: 1px solid var(--mes-border);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .console-body {
+      flex: 1;
+      min-height: 0;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 16px;
+    }
+    .sub-nav {
+      background: #fff;
+      border: 1px solid var(--mes-border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sub-nav button {
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      color: #475569;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sub-nav button small { font-size: 12px; color: #475569; }
+    .sub-nav button[aria-selected="true"] {
+      background: #eff6ff;
+      color: var(--mes-primary);
+      font-weight: 600;
+    }
+
+    .console-stage {
+      background: #fff;
+      border: 1px solid var(--mes-border);
+      border-radius: 6px;
+      padding: 20px 22px;
+      overflow: auto;
+    }
+    .stage-pane { display: none; }
+    .stage-pane.is-active { display: block; }
+    .stage-title { margin: 0; font-size: 19px; color: #1e293b; }
+    .stage-desc { margin: 4px 0 16px; font-size: 13px; color: #64748b; max-width: 74ch; }
+
+    .poi-preview-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 18px;
+      border: 1px solid var(--mes-border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .poi-selector {
+      background: #f8fafc;
+      border-right: 1px solid var(--mes-border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .poi-choice {
+      border: 1px solid var(--mes-border);
+      background: #fff;
+      border-radius: 4px;
+      padding: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .poi-choice.is-selected { border-color: var(--mes-primary); background: #eff6ff; }
+    .poi-choice strong { display: block; font-size: 14px; color: #1e293b; }
+    .poi-choice span { font-size: 12px; color: #64748b; }
+    .poi-preview-pane { padding: 18px 20px; }
+
+    .btn-primary {
+      height: 34px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--mes-primary);
+      color: #fff;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-plain {
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      background: #fff;
+      color: #303133;
+      cursor: pointer;
+    }
+    .mes-input {
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+    }
+    .mes-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .mes-table th, .mes-table td { border-bottom: 1px solid #ebeef5; padding: 8px 10px; text-align: left; }
+    .mes-table th { background: #f8fafc; color: #64748b; font-weight: 600; }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--mes-border);
+      border-radius: 4px;
+      margin-bottom: 14px;
+      background: #fafafa;
+    }
+    .stat-strip > div { padding: 10px 14px; }
+    .stat-strip > div + div { border-left: 1px solid var(--mes-border); }
+    .stat-strip strong { display: block; font-size: 19px; color: #0f172a; }
+    .stat-strip span { font-size: 12px; color: #64748b; }
+
+    .raw-log-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 10px 16px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(14, 165, 233, 0.45);
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      z-index: 60;
+    }
+    .toast.is-show { opacity: 1; transform: translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="review-bar">
+    <div class="review-bar__left">
+      <a class="review-link" href="./index.html">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M15 18l-6-6 6-6"/></svg>
+        返回方案总览
+      </a>
+      <span>方案三：曜石极简数据遥测风</span>
+    </div>
+    <div class="review-bar__right">
+      <div class="review-switch" role="tablist">
+        <button type="button" id="v3BtnScreen" role="tab" aria-selected="true">实时数据大屏 /screen</button>
+        <button type="button" id="v3BtnComp" role="tab" aria-selected="false">必做组件控制台</button>
+      </div>
+      <button type="button" class="review-pill" id="v3GlobalMqBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        模拟报工 MQ 推送
+      </button>
+    </div>
+  </div>
+
+  <!-- 视图 1：曜石极简遥测大屏 -->
+  <section id="v3Screen" class="view-panel obs-screen is-active">
+    <header class="obs-topbar">
+      <div class="obs-brand">
+        <img src="../../src/assets/images/sidebar-mes-logo-refined.webp" alt="MES" />
+        <h1>羽毛球 MES 生产遥测大屏</h1>
+      </div>
+      <div class="obs-telemetry-meta tabular">
+        <span><i class="pulse-dot"></i>WS 18ms</span>
+        <span>v<strong id="v3Version">142</strong></span>
+        <span id="v3Snapshot">2026-12-06 14:25:18</span>
+      </div>
+      <div class="obs-actions">
+        <span class="tabular" id="v3Clock" style="font-weight:700;font-size:14px;margin-right:4px;">14:25:18</span>
+        <button type="button" class="obs-btn obs-btn--accent" id="v3ScreenMqBtn">触发 MQ 增量推</button>
+        <button type="button" class="obs-btn" id="v3PoiBtn">POI 导出</button>
+        <div class="obs-poi-pop" id="v3PoiPop">
+          <button type="button" data-export="excel"><span>生产与工资汇总</span><small>.xlsx</small></button>
+          <button type="button" data-export="word"><span>批次质量检验报告</span><small>.docx</small></button>
+          <button type="button" data-export="ppt"><span>生产运行简报</span><small>.pptx</small></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="band-upper">
+      <div class="upper-left">
+        <div class="hero-kpi-matrix">
+          <div class="hero-rate-box" id="v3HeroBox">
+            <div class="hero-rate-box__label">计划达成率 / 当日完工</div>
+            <div class="hero-rate-box__num tabular" id="v3RatePct">81.9%</div>
+            <div class="hero-rate-box__sub tabular">
+              <strong id="v3FinishNum">15,240</strong> / 18,600 只
+            </div>
+          </div>
+          <div class="mini-kpi-grid tabular">
+            <div class="mini-kpi-cell">
+              <span>整体良率</span>
+              <strong style="color:var(--obs-green);" id="v3YieldNum">98.15%</strong>
+            </div>
+            <div class="mini-kpi-cell">
+              <span>在线设备</span>
+              <strong>44 <small style="font-size:12px;color:var(--obs-muted);font-weight:400;">/ 48</small></strong>
+            </div>
+            <div class="mini-kpi-cell">
+              <span>累计良品</span>
+              <strong id="v3GoodNum">14,958</strong>
+            </div>
+            <div class="mini-kpi-cell">
+              <span>待处理安灯</span>
+              <strong style="color:var(--obs-amber);">2 <small style="font-size:11px;color:var(--obs-muted);font-weight:400;">(紧急 1)</small></strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="obs-card" style="flex:1;">
+          <div class="obs-card__head">
+            <h2>24 小时产出与良率遥测曲线</h2>
+            <span>每小时增量聚合</span>
+          </div>
+          <div class="chart-box" id="v3HourlyChart"></div>
+        </div>
+      </div>
+
+      <div class="obs-card">
+        <div class="obs-card__head">
+          <h2>全国基地与发运枢纽实时流向</h2>
+          <span>华东主产区·宁波基地 → 全国 4 大分拨</span>
+        </div>
+        <div class="map-wrap">
+          <div class="chart-box" id="v3MapChart" style="height:100%;"></div>
+          <div class="map-overlay-badge tabular" id="v3MapBadge">
+            宁波基地 6,180 · 广州 3,420 · 武汉 2,310 · 北京 1,890 · 成都 1,440
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="band-lower">
+      <div class="obs-card">
+        <div class="obs-card__head">
+          <h2>各工序投入与良品产出</h2>
+          <span>PROC-01 ~ PROC-06</span>
+        </div>
+        <div class="chart-box" id="v3ProcessChart"></div>
+      </div>
+      <div class="obs-card">
+        <div class="obs-card__head">
+          <h2>不良品原因分布</h2>
+          <span>总不良 <span id="v3DefectNum">282</span> 件</span>
+        </div>
+        <div class="chart-box" id="v3DefectChart"></div>
+      </div>
+      <div class="obs-card">
+        <div class="obs-card__head">
+          <h2>设备综合稼动率</h2>
+          <span>44 运行 / 3 空闲 / 1 维护</span>
+        </div>
+        <div class="chart-box" id="v3OeeChart"></div>
+        <div class="heartbeat-row tabular" id="v3Heartbeat">
+          <span>最近事件：MQ v142 快照稳定</span>
+          <span>P95 接口 64ms</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 视图 2：控制台侧栏必做组件工作台 -->
+  <section id="v3Comp" class="view-panel mes-shell">
+    <aside class="mes-aside">
+      <div class="mes-aside__logo">
+        <img src="../../src/assets/images/sidebar-mes-logo-refined.webp" alt="MES" />
+        <span>羽毛球 MES</span>
+      </div>
+      <ul class="mes-menu">
+        <li>工作台</li>
+        <li>生产管理</li>
+        <li>电子看板</li>
+        <li class="is-active">组件与观测台</li>
+        <li>接口管理</li>
+      </ul>
+    </aside>
+
+    <div class="mes-main-wrap">
+      <header class="mes-header">
+        <div>运维与组件 / <strong>必做组件控制台（含结构预览与边界对比）</strong></div>
+        <button type="button" class="btn-plain" id="v3JumpScreenBtn">打开实时遥测大屏</button>
+      </header>
+
+      <div class="console-body">
+        <nav class="sub-nav" aria-label="组件功能导航">
+          <button type="button" aria-selected="true" data-stage="poi">
+            <span>POI 多格式导出中心</span>
+            <small>.xlsx / .docx / .pptx 结构预览</small>
+          </button>
+          <button type="button" aria-selected="false" data-stage="fastjson">
+            <span>Fastjson2 报文解析台</span>
+            <small>vs Jackson DTO 双轨对照</small>
+          </button>
+          <button type="button" aria-selected="false" data-stage="log4j2">
+            <span>Log4j2 三档日志观测</span>
+            <small>P50/P95 与原始管道行</small>
+          </button>
+        </nav>
+
+        <div class="console-stage">
+          <!-- Stage 1: POI + 实时结构预览 -->
+          <div class="stage-pane is-active" id="stage-poi">
+            <h1 class="stage-title">Apache POI 三格式报表导出中心</h1>
+            <p class="stage-desc">选择左侧导出模板即可在右侧预览生成文件的工作表、章节或幻灯片骨架，确认后直接触发后端导出接口。</p>
+            <div class="poi-preview-layout">
+              <div class="poi-selector" id="v3PoiSelector"></div>
+              <div class="poi-preview-pane" id="v3PoiPreview"></div>
+            </div>
+          </div>
+
+          <!-- Stage 2: Fastjson2 + Jackson 边界 -->
+          <div class="stage-pane" id="stage-fastjson">
+            <h1 class="stage-title">Fastjson2 批量原始报文解析与双轨边界</h1>
+            <p class="stage-desc">Jackson 负责标准业务 REST DTO 契约；Fastjson2 负责大屏高频 WebSocket 推送与本页 <code>/api/integration/device_counts/batch_raw</code> 异构报文提取。</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+              <div>
+                <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn-plain" data-v3-sample="array">直接数组</button>
+                  <button type="button" class="btn-plain" data-v3-sample="wrapped">$.records 包装</button>
+                  <button type="button" class="btn-plain" data-v3-sample="mixed">混合失败</button>
+                  <button type="button" class="btn-primary" id="v3RunParseBtn" style="margin-left:auto;">解析报文</button>
+                </div>
+                <textarea id="v3JsonInput" style="width:100%;height:260px;padding:10px;border:1px solid #dcdfe6;border-radius:4px;font-family:monospace;font-size:12px;background:#f8fafc;"></textarea>
+              </div>
+              <div>
+                <div id="v3ParseBox" style="margin-bottom:12px;"></div>
+                <table class="mes-table">
+                  <thead><tr><th>序列化组件</th><th>适用场景</th><th>核心优势</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Jackson 3</strong></td><td>标准 REST API DTO</td><td>@JsonProperty、校验与多态契约稳定</td></tr>
+                    <tr><td><strong>Fastjson2</strong></td><td>设备批量报文 / WS 推送</td><td>JSONPath 提取、零中间 DTO 高吞吐</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage 3: Log4j2 -->
+          <div class="stage-pane" id="stage-log4j2">
+            <h1 class="stage-title">Log4j2 三档日志与接口耗时观测</h1>
+            <p class="stage-desc">已全局排除 Logback，通过 <code>PerfLoggingFilter</code> 写入 MDC <code>traceId</code> 并分流至 <code>app.log</code>、<code>error.log</code>、<code>perf.log</code>。</p>
+            <div class="stat-strip tabular" id="v3LogStats"></div>
+            <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
+              <button type="button" class="btn-plain" data-v3-log="ALL">全部</button>
+              <button type="button" class="btn-plain" data-v3-log="perf.log">perf.log</button>
+              <button type="button" class="btn-plain" data-v3-log="app.log">app.log</button>
+              <button type="button" class="btn-plain" data-v3-log="error.log">error.log</button>
+              <span style="font-size:12px;color:#64748b;margin-left:auto;">点击任意行查看原始 Log4j2 输出格式</span>
+            </div>
+            <table class="mes-table tabular">
+              <thead><tr><th>时间</th><th>文件</th><th>TraceId</th><th>接口 / 事件</th><th>耗时</th></tr></thead>
+              <tbody id="v3LogTbody"></tbody>
+            </table>
+            <div class="raw-log-box" id="v3RawLogBox"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="v3Toast"></div>
+
+  <script>
+    (function () {
+      const state = window.MES_DASHBOARD_DATA();
+      const sim = window.MES_SIMULATOR;
+      echarts.registerMap('mes-china', window.MES_CHINA_GEO);
+
+      const charts = {};
+      function chart(id) {
+        const el = document.getElementById(id);
+        if (!el || el.clientWidth === 0 || el.clientHeight === 0) return null;
+        charts[id] = charts[id] || echarts.init(el);
+        return charts[id];
+      }
+
+      function renderMetrics(flash) {
+        const k = state.kpiSummary;
+        const pct = ((k.finishQuantity / k.planQuantity) * 100).toFixed(1) + '%';
+        document.getElementById('v3Version').textContent = state.version;
+        document.getElementById('v3Snapshot').textContent = state.snapshotTime;
+        document.getElementById('v3RatePct').textContent = pct;
+        document.getElementById('v3FinishNum').textContent = k.finishQuantity.toLocaleString();
+        document.getElementById('v3YieldNum').textContent = k.yieldRate.toFixed(2) + '%';
+        document.getElementById('v3GoodNum').textContent = k.goodQuantity.toLocaleString();
+        document.getElementById('v3DefectNum').textContent = k.defectQuantity.toLocaleString();
+        document.getElementById('v3MapBadge').textContent = state.regionalFlows
+          .map((r) => `${(r.regionName.split('·')[1] || r.regionName).replace('分拨', '').replace('基地', '')} ${r.finishQuantity.toLocaleString()}`)
+          .join(' · ');
+        if (flash) {
+          const box = document.getElementById('v3HeroBox');
+          box.classList.add('is-flash');
+          setTimeout(() => box.classList.remove('is-flash'), 650);
+        }
+      }
+
+      function renderCharts() {
+        const hourly = chart('v3HourlyChart');
+        if (hourly) {
+          hourly.setOption({
+            tooltip: { trigger: 'axis' },
+            grid: { left: 38, right: 38, top: 18, bottom: 22 },
+            xAxis: { type: 'category', data: state.hourlyTrends.map((h) => h.hourLabel), axisLabel: { color: '#64748b', fontSize: 10, interval: 3 } },
+            yAxis: [
+              { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 }, splitLine: { lineStyle: { color: '#1e293b' } } },
+              { type: 'value', min: 96, max: 100, axisLabel: { color: '#22c55e', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
+            ],
+            series: [
+              { type: 'line', smooth: true, symbol: 'none', data: state.hourlyTrends.map((h) => h.outputQuantity), lineStyle: { color: '#0ea5e9', width: 2 }, areaStyle: { color: 'rgba(14,165,233,0.16)' } },
+              { type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', data: state.hourlyTrends.map((h) => h.yieldRate), lineStyle: { color: '#22c55e', width: 1.8 } }
+            ]
+          });
+        }
+
+        const mapChart = chart('v3MapChart');
+        if (mapChart) {
+          const origin = state.regionalFlows[0];
+          const lines = state.regionalFlows.slice(1).map((t) => ({
+            coords: [[origin.longitude, origin.latitude], [t.longitude, t.latitude]]
+          }));
+          mapChart.setOption({
+            tooltip: {
+              trigger: 'item',
+              formatter: (p) => {
+                if (p.data && p.data.meta) {
+                  const m = p.data.meta;
+                  return `${m.regionName}<br/>完工 ${m.finishQuantity.toLocaleString()} · 良率 ${m.yieldRate}%`;
+                }
+                return p.name;
+              }
+            },
+            geo: {
+              map: 'mes-china',
+              zoom: 1.18,
+              center: [106, 35.5],
+              itemStyle: { areaColor: '#161f2c', borderColor: '#334155', borderWidth: 1 },
+              emphasis: { itemStyle: { areaColor: '#1e293b' }, label: { show: false } }
+            },
+            series: [
+              {
+                type: 'lines',
+                effect: { show: true, period: 3.8, trailLength: 0.25, color: '#0ea5e9', symbolSize: 4 },
+                lineStyle: { color: '#0ea5e9', width: 1.4, opacity: 0.6, curveness: 0.2 },
+                data: lines
+              },
+              {
+                type: 'effectScatter',
+                coordinateSystem: 'geo',
+                symbolSize: (v) => Math.max(9, Math.min(18, v[2] / 360)),
+                itemStyle: { color: '#22c55e' },
+                label: { show: true, position: 'right', formatter: '{b}', color: '#f8fafc', fontSize: 11 },
+                data: state.regionalFlows.map((r) => ({
+                  name: r.regionName.split('·')[1] || r.regionName,
+                  value: [r.longitude, r.latitude, r.finishQuantity],
+                  meta: r
+                }))
+              }
+            ]
+          });
+        }
+
+        const proc = chart('v3ProcessChart');
+        if (proc) {
+          proc.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            grid: { left: 42, right: 12, top: 14, bottom: 24 },
+            xAxis: { type: 'category', data: state.processOutputs.map((p) => p.processName), axisLabel: { color: '#94a3b8', fontSize: 10 } },
+            yAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 }, splitLine: { lineStyle: { color: '#1e293b' } } },
+            series: [
+              { name: '计划', type: 'bar', barWidth: 10, data: state.processOutputs.map((p) => p.inputQuantity), itemStyle: { color: '#334155' } },
+              { name: '良品', type: 'bar', barWidth: 10, data: state.processOutputs.map((p) => p.goodQuantity), itemStyle: { color: '#0ea5e9' } }
+            ]
+          });
+        }
+
+        const defect = chart('v3DefectChart');
+        if (defect) {
+          defect.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+            legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: '#94a3b8', fontSize: 11 } },
+            color: ['#0ea5e9', '#22c55e', '#f59e0b', '#6366f1', '#ef4444'],
+            series: [{
+              type: 'pie',
+              radius: ['48%', '74%'],
+              center: ['33%', '50%'],
+              label: { show: false },
+              data: state.defectReasons.map((d) => ({ name: d.defectName, value: d.quantity }))
+            }]
+          });
+        }
+
+        const oee = chart('v3OeeChart');
+        if (oee) {
+          oee.setOption({
+            series: [{
+              type: 'gauge',
+              startAngle: 200,
+              endAngle: -20,
+              radius: '92%',
+              center: ['50%', '60%'],
+              progress: { show: true, width: 10, itemStyle: { color: '#22c55e' } },
+              axisLine: { lineStyle: { width: 10, color: [[1, '#1e293b']] } },
+              axisTick: { show: false },
+              splitLine: { show: false },
+              axisLabel: { show: false },
+              pointer: { show: false },
+              detail: { offsetCenter: [0, '5%'], fontSize: 24, fontWeight: 700, color: '#f8fafc', formatter: '{value}%' },
+              data: [{ value: state.equipmentOee.utilizationRate }]
+            }]
+          });
+        }
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('v3Toast');
+        el.textContent = msg;
+        el.classList.add('is-show');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('is-show'), 2600);
+      }
+
+      function triggerMq() {
+        const evt = sim.triggerReportMqEvent(state);
+        renderMetrics(true);
+        renderCharts();
+        document.getElementById('v3Heartbeat').innerHTML = `<span>最近事件：v${evt.version} ${evt.processName} +${evt.deltaGood}</span><span>${evt.timeStr.slice(11)}</span>`;
+        showToast(`MQ 增量刷新：v${evt.version}（${evt.processName} +${evt.deltaGood}）`);
+      }
+
+      // 视图切换
+      const sEl = document.getElementById('v3Screen');
+      const cEl = document.getElementById('v3Comp');
+      const bS = document.getElementById('v3BtnScreen');
+      const bC = document.getElementById('v3BtnComp');
+      function switchView(mode) {
+        const isScreen = mode === 'screen';
+        sEl.classList.toggle('is-active', isScreen);
+        cEl.classList.toggle('is-active', !isScreen);
+        bS.setAttribute('aria-selected', String(isScreen));
+        bC.setAttribute('aria-selected', String(!isScreen));
+        if (isScreen) setTimeout(() => { renderCharts(); Object.values(charts).forEach((c) => c && c.resize()); }, 40);
+      }
+      bS.addEventListener('click', () => switchView('screen'));
+      bC.addEventListener('click', () => switchView('components'));
+      document.getElementById('v3JumpScreenBtn').addEventListener('click', () => switchView('screen'));
+      if (window.location.hash === '#components') switchView('components');
+
+      document.getElementById('v3GlobalMqBtn').addEventListener('click', triggerMq);
+      document.getElementById('v3ScreenMqBtn').addEventListener('click', triggerMq);
+
+      const poiPop = document.getElementById('v3PoiPop');
+      document.getElementById('v3PoiBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        poiPop.classList.toggle('is-open');
+      });
+      document.addEventListener('click', () => poiPop.classList.remove('is-open'));
+      poiPop.querySelectorAll('[data-export]').forEach((b) => {
+        b.addEventListener('click', () => showToast(`触发 POI 导出：${b.getAttribute('data-export').toUpperCase()}`));
+      });
+
+      // 子导航切换
+      document.querySelectorAll('[data-stage]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-stage');
+          document.querySelectorAll('[data-stage]').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+          document.querySelectorAll('.stage-pane').forEach((p) => p.classList.toggle('is-active', p.id === 'stage-' + key));
+        });
+      });
+
+      // POI 结构预览器
+      let selectedPoi = 'excel';
+      function renderPoiConsole() {
+        const sel = document.getElementById('v3PoiSelector');
+        sel.innerHTML = sim.POI_EXPORTS.map((item) => `
+          <button type="button" class="poi-choice ${item.key === selectedPoi ? 'is-selected' : ''}" data-poi-key="${item.key}">
+            <strong>${item.title} (${item.ext})</strong>
+            <span>${item.poiEngine}</span>
+          </button>
+        `).join('');
+        sel.querySelectorAll('[data-poi-key]').forEach((b) => {
+          b.addEventListener('click', () => { selectedPoi = b.getAttribute('data-poi-key'); renderPoiConsole(); });
+        });
+
+        const cur = sim.POI_EXPORTS.find((p) => p.key === selectedPoi);
+        const batchControl = cur.key === 'word'
+          ? `<div style="margin:12px 0;"><label style="font-size:12px;color:#475569;">检验批次号 <input type="text" class="mes-input" id="v3WordBatch" value="B20261206-01" style="margin-left:8px;width:160px;" /></label></div>`
+          : '';
+        document.getElementById('v3PoiPreview').innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h2 style="margin:0;font-size:17px;">${cur.title} (${cur.ext})</h2>
+            <button type="button" class="btn-primary" id="v3DoExportBtn">立即导出 ${cur.ext}</button>
+          </div>
+          <div style="font-family:monospace;font-size:12px;color:#475569;background:#f8fafc;padding:8px 10px;border:1px solid #e4e7ed;border-radius:4px;margin-bottom:12px;">
+            ${cur.endpoint} → ${cur.filename}
+          </div>
+          ${batchControl}
+          <div style="font-size:13px;font-weight:600;color:#334155;margin-bottom:8px;">生成文件结构预览：</div>
+          <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.8;color:#475569;">
+            ${cur.sheetsOrSections.map((s) => `<li>${s}</li>`).join('')}
+          </ul>
+        `;
+        document.getElementById('v3DoExportBtn').addEventListener('click', () => {
+          const batch = document.getElementById('v3WordBatch')?.value || 'B20261206-01';
+          showToast(`已触发 POI 导出：${cur.filename}（${cur.key === 'word' ? '批次 ' + batch : cur.poiEngine}）`);
+        });
+      }
+      renderPoiConsole();
+
+      // Fastjson2 解析台
+      const v3Json = document.getElementById('v3JsonInput');
+      function runV3Parse() {
+        const res = sim.parseDeviceBatchRaw(v3Json.value);
+        const box = document.getElementById('v3ParseBox');
+        if (!res.ok) {
+          box.innerHTML = `<div style="padding:10px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:4px;font-size:12px;">${res.errorMessage}</div>`;
+          return;
+        }
+        let html = `<div style="font-size:13px;margin-bottom:8px;">总计 <strong>${res.totalCount}</strong> · 成功 <strong style="color:#059669;">${res.successCount}</strong> · 失败 <strong style="color:#dc2626;">${res.failedCount}</strong></div>`;
+        html += '<table class="mes-table tabular"><thead><tr><th>标识 / 序号</th><th>结果说明</th></tr></thead><tbody>';
+        res.results.forEach((r) => {
+          html += `<tr><td>${r.externalKey}</td><td style="color:#059669;">${r.deviceCode} 良品 ${r.goodCount} · ${r.message}</td></tr>`;
+        });
+        res.errors.forEach((e) => {
+          html += `<tr><td>#${e.index} ${e.externalKey || '(空)'}</td><td style="color:#dc2626;">${e.message}</td></tr>`;
+        });
+        html += '</tbody></table>';
+        box.innerHTML = html;
+      }
+      v3Json.value = sim.FASTJSON_SAMPLES.array.payload;
+      runV3Parse();
+      document.querySelectorAll('[data-v3-sample]').forEach((b) => {
+        b.addEventListener('click', () => {
+          v3Json.value = sim.FASTJSON_SAMPLES[b.getAttribute('data-v3-sample')].payload;
+          runV3Parse();
+        });
+      });
+      document.getElementById('v3RunParseBtn').addEventListener('click', runV3Parse);
+
+      // Log4j2 观测
+      let v3LogFilter = 'ALL';
+      let v3SelectedId = sim.LOG4J2_ENTRIES[0].id;
+      function renderV3Logs() {
+        const entries = sim.LOG4J2_ENTRIES.filter((e) => v3LogFilter === 'ALL' || e.file === v3LogFilter);
+        const durations = entries.map((e) => e.durationMs).sort((a, b) => a - b);
+        const p50 = durations.length ? durations[Math.floor(durations.length * 0.5)] : 0;
+        const p95 = durations.length ? durations[Math.min(durations.length - 1, Math.floor(durations.length * 0.95))] : 0;
+        const slowCnt = entries.filter((e) => e.durationMs > 200).length;
+        const errCnt = entries.filter((e) => e.level === 'ERROR').length;
+        document.getElementById('v3LogStats').innerHTML = `
+          <div><strong>${entries.length}</strong><span>当前日志条目</span></div>
+          <div><strong>${p50} ms</strong><span>P50 响应耗时</span></div>
+          <div><strong>${p95} ms</strong><span>P95 响应耗时</span></div>
+          <div><strong style="color:#b45309;">${slowCnt} / ${errCnt}</strong><span>慢接口 / 异常数</span></div>
+        `;
+        document.getElementById('v3LogTbody').innerHTML = entries.map((e) => `
+          <tr data-log-id="${e.id}" style="cursor:pointer;background:${e.id === v3SelectedId ? '#eff6ff' : 'transparent'};">
+            <td>${e.time.slice(11)}</td>
+            <td>${e.file}</td>
+            <td style="font-family:monospace;">${e.traceId.slice(0, 12)}</td>
+            <td>${e.method} ${e.uri}</td>
+            <td style="font-weight:${e.durationMs > 200 ? 700 : 400};color:${e.durationMs > 200 ? '#b45309' : 'inherit'};">${e.durationMs} ms</td>
+          </tr>
+        `).join('');
+        const active = entries.find((e) => e.id === v3SelectedId) || entries[0];
+        document.getElementById('v3RawLogBox').textContent = active ? active.rawLine : '暂无匹配日志';
+
+        document.querySelectorAll('[data-log-id]').forEach((tr) => {
+          tr.addEventListener('click', () => {
+            v3SelectedId = Number(tr.getAttribute('data-log-id'));
+            renderV3Logs();
+          });
+        });
+      }
+      document.querySelectorAll('[data-v3-log]').forEach((b) => {
+        b.addEventListener('click', () => { v3LogFilter = b.getAttribute('data-v3-log'); renderV3Logs(); });
+      });
+      renderV3Logs();
+
+      function tick() {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, '0');
+        document.getElementById('v3Clock').textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+      }
+      tick();
+      setInterval(tick, 1000);
+
+      renderMetrics(false);
+      if (window.location.hash !== '#components') renderCharts();
+      window.addEventListener('resize', () => Object.values(charts).forEach((c) => c && c.resize()));
+    })();
+  </script>
+</body>
+</html>

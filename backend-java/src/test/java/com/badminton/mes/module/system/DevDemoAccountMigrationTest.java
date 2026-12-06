@@ -57,7 +57,7 @@ class DevDemoAccountMigrationTest {
             statement.execute("CREATE TABLE sys_user (id BIGINT PRIMARY KEY, user_no VARCHAR(64), status INT, is_deleted INT)");
         }
         ScriptUtils.executeSqlScript(connection, new ClassPathResource(
-                "db/migration/V2026110801__create_rag_tenant_binding.sql"));
+                "db/migration-rag/V2026110801__create_rag_tenant_binding.sql"));
     }
 
     private void replayMigrations(Connection connection) throws Exception {

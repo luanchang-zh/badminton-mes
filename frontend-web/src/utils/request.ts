@@ -1,6 +1,9 @@
 import axios, { AxiosError } from 'axios'
 import type { AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { recordHttpTrace } from '@/stores/traceLog'
+
+type TimedRequestConfig = InternalAxiosRequestConfig & { _traceStartAt?: number }
 
 /** 自动采样的中间错误由取景区展示，避免每一帧弹出通知。 */
 export type RequestOptions = AxiosRequestConfig & { silent?: boolean }
@@ -109,6 +112,7 @@ const service = axios.create({
 })
 
 service.interceptors.request.use((config) => {
+  ;(config as TimedRequestConfig)._traceStartAt = performance.now()
   if (isMockSession()) {
     // 将 adapter 替换为本地适配器，axios 仍保持相同调用方式，页面无需分支判断演示环境。
     config.adapter = mockAdapter
@@ -148,11 +152,31 @@ function isApiResult(data: unknown): data is ApiResult {
 
 service.interceptors.response.use(
   (response) => {
+    const timedCfg = response.config as TimedRequestConfig
+    const durationMs = timedCfg._traceStartAt ? performance.now() - timedCfg._traceStartAt : 0
+    const traceHeader = response.headers?.['x-trace-id'] as string | undefined
+    const reqUri = `${response.config.baseURL ?? ''}${response.config.url ?? ''}`
     // 文件导出等二进制流：返回完整响应，供 download 读取响应头与文件名
     if (response.config.responseType === 'blob') {
+      recordHttpTrace({
+        method: response.config.method ?? 'get',
+        uri: reqUri,
+        status: response.status,
+        durationMs,
+        traceId: traceHeader,
+        ok: true,
+      })
       return response as never
     }
     const body = response.data as ApiResult
+    recordHttpTrace({
+      method: response.config.method ?? 'get',
+      uri: reqUri,
+      status: response.status,
+      durationMs,
+      traceId: traceHeader,
+      ok: body.code === SUCCESS_CODE,
+    })
     // 后端即使返回 HTTP 200，也可能通过业务 code 表示失败，因此不能只判断 HTTP 状态。
     if (body.code !== SUCCESS_CODE) {
       if (!(response.config as RequestOptions).silent) ElMessage.error(body.userTip || body.message || '请求失败')
@@ -163,6 +187,17 @@ service.interceptors.response.use(
   },
   (error: AxiosError) => {
     if (axios.isCancel(error)) return Promise.reject(error)
+    const timedCfg = error.config as TimedRequestConfig | undefined
+    const durationMs = timedCfg?._traceStartAt ? performance.now() - timedCfg._traceStartAt : 0
+    const traceHeader = error.response?.headers?.['x-trace-id'] as string | undefined
+    recordHttpTrace({
+      method: error.config?.method ?? 'get',
+      uri: `${error.config?.baseURL ?? ''}${error.config?.url ?? ''}`,
+      status: error.response?.status ?? 0,
+      durationMs,
+      traceId: traceHeader,
+      ok: false,
+    })
     const notifyError = (message: string) => {
       if (!(error.config as RequestOptions | undefined)?.silent) ElMessage.error(message)
     }
