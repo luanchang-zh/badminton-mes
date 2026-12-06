@@ -49,7 +49,7 @@
 | `rabbitmq` | `127.0.0.1:5672` / `15672` | `5672` / `15672` | `MES_MQ_HOST=rabbitmq`, `MES_MQ_PORT=5672`, `MES_MQ_USERNAME=mes`, `MES_MQ_PASSWORD` |
 | `backend-1` | `127.0.0.1:18091` | `8080` | 连 `mysql-master` 执行 Flyway；附带 `MES_DB_SLAVE_URL`、`MES_DB_SLAVE_USERNAME/PASSWORD`、`MES_DATASOURCE_RW_ENABLED`、`MES_MQ_ENABLED`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`；网络别名 `backend` |
 | `backend-2` | `127.0.0.1:18092` | `8080` | `SPRING_FLYWAY_ENABLED=false`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`（等待 `backend-1` 健康后启动） |
-| `report-service` | `127.0.0.1:18093` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_REPORT_MAIN_CLASS` 覆盖）、`SPRING_PROFILES_ACTIVE`、`SPRING_FLYWAY_ENABLED=false`、`MES_DB_URL` 直连 `mysql-slave:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=true`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
+| `report-service` | `127.0.0.1:18093` | `18093` | **独立 jar**（`bootReportJar` 产物）+ `SPRING_PROFILES_ACTIVE=report`；`MES_DB_SLAVE_URL` 直连 `mysql-slave:3306`；`MES_SECURITY_AUTH_DISABLED`（仅本地验证）；可用 `compose.report-service.yml` 单独起 |
 | `rag-service` | `127.0.0.1:18094` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_RAG_MAIN_CLASS` 覆盖）、`MES_DB_URL` 连 `mysql-master:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
 | `rmi-service` | `127.0.0.1:11099` | `1099` | `profile: rmi`；`RMI_SERVER_HOST=rmi-service`、直连 `mysql-master:3306` 查计件规则 |
 | `tomcat-1` | `127.0.0.1:18081` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-1:8080` |
@@ -57,6 +57,22 @@
 | `nginx-lb` | `127.0.0.1:18080` | `80` | 默认拷贝 `lb-round-robin.conf` 至 `conf.d/active.conf` |
 | `frontend` | `0.0.0.0:80` | `80` | Vue 前端容器，通过网络别名 `backend` 访问 `backend-1:8080` |
 | `neo4j` | `127.0.0.1:7474` / `7687` | `7474` / `7687` | `profile: neo4j`（选做按需启用） |
+
+> **report-service 的部署方式已变更（B 负责）**
+>
+> 原约定是「同一 jar + `MES_MAIN_CLASS` 覆盖启动类」，现改为**独立 jar**：
+>
+> ```bash
+> cd backend-java && ./gradlew bootReportJar -x test
+> # 产物：build/libs/badminton-mes-report-1.0.0.jar
+> ```
+>
+> 原因：两个 `@SpringBootApplication` 并存会让 `@WebMvcTest` 报
+> `Found multiple @SpringBootConfiguration`，且独立 jar 的启动类扫描范围
+> 可以收到 `{common, module.report}`，物理上保证不加载其他业务模块。
+>
+> 本地验证可直接用 `deploy/phase1/compose.report-service.yml`。
+> 详细设计见 `badminton-mes.wiki/phase1-practice/reports/10-B存储与性能实测报告.md` 第八章。
 
 ---
 
