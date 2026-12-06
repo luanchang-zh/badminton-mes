@@ -1,0 +1,60 @@
+# ==============================================================================
+# 本地开发：用宿主机已构建的 jar 运行后端，不在容器内跑 Gradle。
+#
+# 为什么需要它：
+#   build.gradle 里的 spring-boot-gradle-plugin:4.0.7 与
+#   spring-boot-dependencies:4.0.7 在公共 Maven 镜像上不存在（只有本机 Gradle
+#   缓存有），因此容器内 `gradle dependencies` 必然失败、镜像无法构建。
+#   这是项目既有的版本号问题，与第一阶段改造无关。
+#
+# 用法：
+#   cd backend-java && ./gradlew bootJar -x test
+#   cd ../deploy/phase1 && docker compose -f compose.local-jar.yml up -d
+#
+# 本文件独立于主 compose，只用于本地联调；部署环境仍用 docker-compose.phase1.yml。
+# ==============================================================================
+
+services:
+  backend-1:
+    image: docker.m.daocloud.io/library/eclipse-temurin:21-jre
+    container_name: phase1-backend-1
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_FLYWAY_ENABLED: "true"
+      MES_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/dev-migration
+      MES_DB_URL: jdbc:mysql://mysql-master:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_USERNAME: mes
+      MES_DB_PASSWORD: change-me
+      MES_DB_SLAVE_USERNAME: mes
+      MES_DB_SLAVE_PASSWORD: change-me
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_MEMCACHED_SERVERS: memcached:11211
+      MES_MQ_HOST: rabbitmq
+      MES_MQ_PORT: "5672"
+      MES_MQ_USERNAME: mes
+      MES_MQ_PASSWORD: mes-mq-change-me
+      MES_MQ_ENABLED: "false"
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+      MES_WAGE_CALC_MODE: local
+      MES_ERP_MODE: mock
+      MES_DATASOURCE_RW_ENABLED: ${MES_DATASOURCE_RW_ENABLED:-false}
+      MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
+      MES_SECURITY_AUTH_DISABLED: "false"
+      MES_CORS_ALLOWED_ORIGINS: http://localhost,http://localhost:5173
+      JAVA_OPTS: "-Xms512m -Xmx1g -DLOG_PATH=/app/logs"
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-backend-1.0.0.jar:/app/app.jar:ro
+    ports:
+      - "127.0.0.1:18091:8080"
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+    working_dir: /app
+    networks: [phase1-net]
+    restart: unless-stopped
+
+networks:
+  phase1-net:
+    external: true
+    name: phase1_phase1-net

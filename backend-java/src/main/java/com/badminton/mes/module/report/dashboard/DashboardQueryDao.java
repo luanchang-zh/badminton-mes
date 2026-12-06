@@ -13,6 +13,7 @@ import com.badminton.mes.common.office.OfficeExportModels.QualityItemRow;
 import com.badminton.mes.common.office.OfficeExportModels.QualityReportData;
 import com.badminton.mes.common.office.OfficeExportModels.WageSummaryRow;
 import com.badminton.mes.common.office.OfficeExportModels.WorkOrderProgressRow;
+import com.badminton.mes.common.datasource.ReadOnlyRoute;
 import com.badminton.mes.module.report.dashboard.DashboardOverviewRespVO.DefectReasonItem;
 import com.badminton.mes.module.report.dashboard.DashboardOverviewRespVO.HourlyTrendItem;
 import com.badminton.mes.module.report.dashboard.DashboardOverviewRespVO.ProcessOutputItem;
@@ -26,8 +27,21 @@ import org.springframework.stereotype.Repository;
 
 /**
  * 实时数据大屏与 POI 导出专用的只读聚合 DAO（兼容 MySQL 8.4 与 H2）。
+ *
+ * <p><b>为什么这里标注 {@link ReadOnlyRoute}：</b>
+ * 本 DAO 直接用 {@link NamedParameterJdbcTemplate} 发聚合 SQL，**不开事务**。
+ * 项目里其他查询走 {@code @Transactional(readOnly = true)}，
+ * {@code ReadWriteRoutingDataSource} 能从事务只读标志自动路由到从库；
+ * 但这里没有事务上下文可读，若不显式标注，所有大屏查询都会落到主库。
+ *
+ * <p>大屏是典型的「读多写少 + 高频轮询」负载：前端每隔几秒拉一次聚合结果，
+ * 而这些 SQL 往往要扫大范围数据。让它们走从库，可以避免与报工、派工等
+ * 写操作争抢主库连接池和 IO。
+ *
+ * <p>安全性：本类所有方法均为 SELECT，无任何写操作，路由到只读从库不会出错。
  */
 @Repository
+@ReadOnlyRoute
 public class DashboardQueryDao {
 
     private static final Logger log = LoggerFactory.getLogger(DashboardQueryDao.class);

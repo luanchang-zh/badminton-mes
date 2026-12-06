@@ -1,0 +1,64 @@
+# ==============================================================================
+# report-service 独立进程配置
+#
+# 启动方式：
+#   java -jar app.jar --spring.profiles.active=report
+#   或 java -Dspring.profiles.active=report -jar app.jar
+#
+# 设计要点（与主应用的差异）：
+#   1. 端口 18093，与主应用 8080 分开，可独立部署与扩缩容
+#   2. 单数据源直连【从库】，不走读写分离路由——
+#      本进程全是只读查询，不需要路由，也就不需要维护两套连接池
+#   3. 不跑 Flyway：report 没有自己的表，迁移由主应用负责
+#   4. 不启用 JPA：全程 NamedParameterJdbcTemplate，无 Entity
+# ==============================================================================
+
+server:
+  port: ${MES_REPORT_PORT:18093}
+
+spring:
+  application:
+    name: report-service
+
+  # 单数据源直连从库。用 spring.datasource 而非自定义配置，
+  # 因为 ReportServiceApplication 已排除 DataSourceAutoConfiguration，
+  # 数据源由下面的 report.datasource 显式声明。
+  flyway:
+    enabled: false
+  jpa:
+    # report 无 Entity，关掉 JPA 相关初始化，也能省启动时间。
+    open-in-view: false
+  # 报表进程不需要定时任务与 MQ 消费，避免与其他进程重复执行。
+  main:
+    banner-mode: off
+
+# 自定义数据源声明：只连从库，独立连接池。
+report:
+  datasource:
+    url: ${MES_DB_SLAVE_URL:jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai}
+    username: ${MES_DB_SLAVE_USERNAME:${MES_DB_USERNAME:mes}}
+    password: ${MES_DB_SLAVE_PASSWORD:${MES_DB_PASSWORD:change-me}}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 报表查询多为大范围聚合，连接池略大一些，避免并发报表互相排队。
+    hikari:
+      maximum-pool-size: ${MES_REPORT_DB_POOL_SIZE:16}
+      minimum-idle: ${MES_REPORT_DB_MIN_IDLE:4}
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+# 关闭主应用里那些只与写业务相关的功能，report 进程不需要。
+mes:
+  # 进程内不启用读写分离路由：单数据源已直连从库。
+  datasource:
+    read-write-routing:
+      enabled: false
+  cache:
+    memcached:
+      enabled: false
+  mq:
+    enabled: false
+  dashboard:
+    mq-consumer-enabled: false
+  andon:
+    timeout-scan-enabled: false

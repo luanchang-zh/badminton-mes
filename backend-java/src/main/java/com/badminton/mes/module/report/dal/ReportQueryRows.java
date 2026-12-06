@@ -157,6 +157,58 @@ public final class ReportQueryRows {
                                       LocalDateTime eventTime) {
     }
 
+    /**
+     * 返修工单行。
+     *
+     * <p>用裸 SQL 查询而非复用 {@code SceneRepairWorkOrderRepository}，
+     * 目的是让 report 模块不依赖 scene 模块的 JPA 实体——
+     * 拆分 report-service 时若仍需扫描 scene 的实体，等于没拆。
+     *
+     * @param id 返修单主键
+     * @param repairNo 返修单号
+     * @param taskId 关联生产任务主键
+     * @param batchNo 批次号
+     * @param repairQuantity 返修数量
+     * @param recheckResult 复检结果
+     * @param recheckQuantity 复检数量
+     * @param status 状态（库里以字符串存枚举名，如 PENDING/PASSED）
+     * @param updatedTime 更新时间
+     */
+    public record SceneRepairRow(Long id,
+                                 String repairNo,
+                                 Long taskId,
+                                 String batchNo,
+                                 Integer repairQuantity,
+                                 String recheckResult,
+                                 Integer recheckQuantity,
+                                 String status,
+                                 LocalDateTime updatedTime) {
+    }
+
+    /**
+     * 生产任务行的精简视图，仅含返修复检报表所需字段。
+     *
+     * <p>与 {@link TraceTask} 分开定义：追溯要的字段多（含工位、产线名称等），
+     * 返修复检只需要「维度归属 + 基础标识」，
+     * 混用一个宽 record 会让调用方拿到一堆 null 字段。
+     *
+     * @param id 任务主键
+     * @param taskNo 任务编号
+     * @param workOrderNo 工单号
+     * @param productId 产品主键
+     * @param productName 产品名称
+     * @param workshopId 车间主键
+     * @param lineId 产线主键
+     */
+    public record SceneTaskBrief(Long id,
+                                 String taskNo,
+                                 String workOrderNo,
+                                 Long productId,
+                                 String productName,
+                                 Long workshopId,
+                                 Long lineId) {
+    }
+
     private ReportQueryRows() {
     }
 }

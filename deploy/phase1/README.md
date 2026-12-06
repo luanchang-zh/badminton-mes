@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | `docker-compose.phase1.yml` | **成员 A 独占** | 15 容器统一编排（5 业务进程 + Tomcat/Nginx/Frontend + 中间件） |
 | `start-phase1.sh` / `stop-phase1.sh` | **成员 A 独占** | Ubuntu 环境按主从→Flyway→复制→多实例顺序一键启停 |
-| `mysql/`（`master/`、`slave/`、`init/`） | **成员 B 独占** | MySQL 主从分目录配置与复制账号初始化脚本 |
+| `mysql/init/` | **成员 B 独占** | 复制账号初始化脚本（主从参数已改由 compose 的 `command` 传入，见下） |
 | `nginx/`（`lb-*.conf`、`lb-common.inc`、`conf.d/`） | **成员 B 独占** | 三套负载均衡算法模板与运行时 `conf.d/active.conf` 挂载目录 |
 
 ---
@@ -14,15 +14,27 @@
 ## 一、与成员 B 前置（`feat/phase1-g2-b-config`）对齐的目录级挂载约定
 
 1. **`mysql-master`**：
-   - `./mysql/master:/etc/mysql/conf.d:ro`（`server-id = 1`、GTID + ROW Binlog）
+   - 主从参数通过 compose 的 `command` 直接传给 `mysqld`（`--server-id=1`、`--gtid-mode=ON` 等），
+     **不再挂载 `master.cnf`**
    - `./mysql/init:/docker-entrypoint-initdb.d:ro`（仅主库创建 `repl` 复制账号）
 2. **`mysql-slave`**：
-   - `./mysql/slave:/etc/mysql/conf.d:ro`（`server-id = 2`、`read_only = 1`、不挂载 `init/`）
+   - 参数同样通过 `command` 传入（`--server-id=2`、`--read-only=1`），不挂载 `init/`
+   - **刻意不设 `MYSQL_DATABASE` / `MYSQL_USER`**：否则镜像会在从库本地建库建用户，
+     DDL 写入本地 binlog，重放主库同名 `CREATE USER` 时报 `errno 1396` 中断复制
    - **从库不跑 Flyway**：连从库的进程均设置 `SPRING_FLYWAY_ENABLED=false`，避免产生本地 GTID 破坏复制一致性。
+
+> **为什么放弃 cnf 挂载**：Windows + Docker Desktop 的 bind mount 会把文件
+> 呈现为 777 权限，MySQL 出于安全会**静默忽略 world-writable 的配置文件**
+> （日志只有一行 `World-writable config file ... is ignored`）。
+> 表现为从库 `server-id` 仍是 1、复制起不来且无明确报错。
+> 详细排查过程见 `mysql/README.md`。
+
+
 3. **`nginx-lb`**：
    - `./nginx:/etc/nginx/templates:ro`（供三套模板 `include /etc/nginx/templates/lb-common.inc;`）
    - `./nginx/conf.d:/etc/nginx/conf.d`（运行期存放生效的 `active.conf`）
-   - **联调备注**：当前 `lb-common.inc` 代理 `/api/` 并支持 WebSocket 升级头；若后续需经 `18080` 直接代理 `/ws/dashboard`，由成员 B 在 `lb-common.inc` 补充 `location /ws/` 代理块即可，无需修改 `docker-compose.phase1.yml`。
+   - `lb-common.inc` 已同时代理 `/api/` 与 `/ws/`：前者用于业务接口，后者专供大屏 WebSocket
+     （独立 `proxy_buffering off` + 3600s 长超时，不能用 `/api/` 的 240s）。无需修改 `docker-compose.phase1.yml`。
 
 ---
 
@@ -37,7 +49,7 @@
 | `rabbitmq` | `127.0.0.1:5672` / `15672` | `5672` / `15672` | `MES_MQ_HOST=rabbitmq`, `MES_MQ_PORT=5672`, `MES_MQ_USERNAME=mes`, `MES_MQ_PASSWORD` |
 | `backend-1` | `127.0.0.1:18091` | `8080` | 连 `mysql-master` 执行 Flyway；附带 `MES_DB_SLAVE_URL`、`MES_DB_SLAVE_USERNAME/PASSWORD`、`MES_DATASOURCE_RW_ENABLED`、`MES_MQ_ENABLED`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`；网络别名 `backend` |
 | `backend-2` | `127.0.0.1:18092` | `8080` | `SPRING_FLYWAY_ENABLED=false`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`（等待 `backend-1` 健康后启动） |
-| `report-service` | `127.0.0.1:18093` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_REPORT_MAIN_CLASS` 覆盖）、`SPRING_PROFILES_ACTIVE`、`SPRING_FLYWAY_ENABLED=false`、`MES_DB_URL` 直连 `mysql-slave:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=true`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
+| `report-service` | `127.0.0.1:18093` | `18093` | **独立 jar**（`bootReportJar` 产物）+ `SPRING_PROFILES_ACTIVE=report`；`MES_DB_SLAVE_URL` 直连 `mysql-slave:3306`；`MES_SECURITY_AUTH_DISABLED`（仅本地验证）；可用 `compose.report-service.yml` 单独起 |
 | `rag-service` | `127.0.0.1:18094` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_RAG_MAIN_CLASS` 覆盖）、`MES_DB_URL` 连 `mysql-master:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
 | `rmi-service` | `127.0.0.1:11099` | `1099` | `profile: rmi`；`RMI_SERVER_HOST=rmi-service`、直连 `mysql-master:3306` 查计件规则 |
 | `tomcat-1` | `127.0.0.1:18081` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-1:8080` |
@@ -45,6 +57,22 @@
 | `nginx-lb` | `127.0.0.1:18080` | `80` | 默认拷贝 `lb-round-robin.conf` 至 `conf.d/active.conf` |
 | `frontend` | `0.0.0.0:80` | `80` | Vue 前端容器，通过网络别名 `backend` 访问 `backend-1:8080` |
 | `neo4j` | `127.0.0.1:7474` / `7687` | `7474` / `7687` | `profile: neo4j`（选做按需启用） |
+
+> **report-service 的部署方式已变更（B 负责）**
+>
+> 原约定是「同一 jar + `MES_MAIN_CLASS` 覆盖启动类」，现改为**独立 jar**：
+>
+> ```bash
+> cd backend-java && ./gradlew bootReportJar -x test
+> # 产物：build/libs/badminton-mes-report-1.0.0.jar
+> ```
+>
+> 原因：两个 `@SpringBootApplication` 并存会让 `@WebMvcTest` 报
+> `Found multiple @SpringBootConfiguration`，且独立 jar 的启动类扫描范围
+> 可以收到 `{common, module.report}`，物理上保证不加载其他业务模块。
+>
+> 本地验证可直接用 `deploy/phase1/compose.report-service.yml`。
+> 详细设计见 `badminton-mes.wiki/phase1-practice/reports/10-B存储与性能实测报告.md` 第八章。
 
 ---
 
