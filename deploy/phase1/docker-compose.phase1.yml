@@ -254,12 +254,13 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
-      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-}
-      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-dev}
+      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-com.badminton.mes.module.report.boot.ReportServiceApplication}
+      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-report}
+      MES_REPORT_PORT: "8080"
       SPRING_FLYWAY_ENABLED: "false"
-      MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
-      MES_DB_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
-      MES_DB_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
+      MES_DB_SLAVE_URL: ${MES_DB_SLAVE_URL:-jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai}
+      MES_DB_SLAVE_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
+      MES_DB_SLAVE_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
       MES_MQ_HOST: rabbitmq
