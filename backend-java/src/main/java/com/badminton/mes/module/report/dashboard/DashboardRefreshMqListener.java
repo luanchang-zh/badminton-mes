@@ -36,20 +36,20 @@ public class DashboardRefreshMqListener {
     }
 
     @RabbitListener(queues = MqConstants.QUEUE_DASHBOARD_REFRESH)
-    public void onReportApproved(ReportApprovedEvent event) {
+    public synchronized void onReportApproved(ReportApprovedEvent event) {
         if (event == null) {
             return;
         }
         String eventId = StringUtils.trimToNull(event.getEventId());
-        if (eventId != null) {
-            Boolean seen = recentEventIds.getIfPresent(eventId);
-            if (Boolean.TRUE.equals(seen)) {
-                log.debug("[大屏 MQ 防重跳过] eventId={}", eventId);
-                return;
-            }
-            recentEventIds.put(eventId, Boolean.TRUE);
+        if (eventId != null && recentEventIds.getIfPresent(eventId) != null) {
+            log.debug("[大屏 MQ 防重跳过] eventId={}", eventId);
+            return;
         }
         log.info("[大屏 MQ 事件触发刷新] sourceReportId={}, eventId={}", event.getSourceReportId(), eventId);
         pushService.pushRealtimeUpdate("MQ_REPORT_APPROVED");
+        // 刷新成功后才去重，失败时允许 RabbitMQ 重投原事件。
+        if (eventId != null) {
+            recentEventIds.put(eventId, Boolean.TRUE);
+        }
     }
 }

@@ -18,6 +18,10 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      '/ws/dashboard': {
+        target: 'http://localhost:8080',
+        ws: true,
+      },
     },
   },
   build: {

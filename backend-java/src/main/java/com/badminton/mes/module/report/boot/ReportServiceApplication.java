@@ -7,6 +7,8 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * report-service 独立启动类：只提供只读报表与大屏聚合接口。
@@ -60,6 +62,8 @@ import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfigur
  * @author 成员 B
  * @date 2026/12/05
  */
+@Profile("report")
+@EnableScheduling
 @SpringBootApplication(
         scanBasePackages = {
                 "com.badminton.mes.common",

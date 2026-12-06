@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.badminton.mes.common.mq.ReportApprovedEvent;
 import com.badminton.mes.common.office.OfficeExportService;
 import com.badminton.mes.common.security.LoginSessionReader;
 import com.badminton.mes.common.security.LoginUser;
@@ -34,6 +36,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.json.JsonMapper;
 
 class DashboardBackendTest {
 
@@ -84,15 +87,16 @@ class DashboardBackendTest {
 
         // 仅修改实时良品数量，验证第二次推送类型为 DELTA 且只包含受影响的分区
         rtOverview.setGoodQuantity(850);
-        DashboardPushResultRespVO secondPush = pushService.pushRealtimeUpdate("MQ_REPORT_APPROVED");
-        assertThat(secondPush.getPushType()).isEqualTo("DELTA");
-        assertThat(secondPush.getChangedSections()).contains("kpiSummary");
-        assertThat(secondPush.getChangedSections()).doesNotContain(
-                "processOutputs", "hourlyTrends", "defectReasons", "equipmentOee");
+        DashboardRefreshMqListener listener = new DashboardRefreshMqListener(pushService);
+        ReportApprovedEvent event = ReportApprovedEvent.create(1L);
+        listener.onReportApproved(event);
 
         ArgumentCaptor<TextMessage> msgCaptor = ArgumentCaptor.forClass(TextMessage.class);
-        verify(session, org.mockito.Mockito.atLeast(2)).sendMessage(msgCaptor.capture());
-        assertThat(msgCaptor.getValue().getPayload()).contains("DELTA").contains("MQ_REPORT_APPROVED");
+        verify(session, times(3)).sendMessage(msgCaptor.capture());
+        var delta = JsonMapper.builder().build().readTree(msgCaptor.getValue().getPayload());
+        assertThat(delta.path("type").asString()).isEqualTo("DELTA");
+        assertThat(delta.path("triggerSource").asString()).isEqualTo("MQ_REPORT_APPROVED");
+        assertThat(delta.path("data").propertyNames()).containsExactlyInAnyOrder("kpiSummary", "regionalFlows");
     }
 
     @Test

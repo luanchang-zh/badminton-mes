@@ -34,6 +34,14 @@ services:
       MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
       MES_DB_SLAVE_USERNAME: mes
       MES_DB_SLAVE_PASSWORD: change-me
+      MES_REDIS_HOST: redis
+      MES_REDIS_PORT: "6379"
+      MES_MQ_HOST: rabbitmq
+      MES_MQ_PORT: "5672"
+      MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
+      MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:-mes-mq-change-me}
+      MES_MQ_ENABLED: ${MES_MQ_ENABLED:-false}
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:-true}
       # 本地验证时跳过鉴权；生产部署请去掉这行并配置真实 token 校验。
       MES_SECURITY_AUTH_DISABLED: "true"
       JAVA_OPTS: "-Xms256m -Xmx512m"

@@ -248,12 +248,12 @@ services:
     image: badminton-mes/backend:${MES_P1_IMAGE_TAG:-phase1}
     environment:
       TZ: Asia/Shanghai
-      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-}
-      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-dev}
+      MES_MAIN_CLASS: ${MES_REPORT_MAIN_CLASS:-com.badminton.mes.module.report.boot.ReportServiceApplication}
+      SPRING_PROFILES_ACTIVE: ${MES_REPORT_PROFILES:-report}
       SPRING_FLYWAY_ENABLED: "false"
-      MES_DB_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
-      MES_DB_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
-      MES_DB_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql-slave:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_USERNAME: ${MES_DB_SLAVE_USERNAME:-mes}
+      MES_DB_SLAVE_PASSWORD: ${MES_DB_SLAVE_PASSWORD:-change-me}
       MES_REDIS_HOST: redis
       MES_REDIS_PORT: "6379"
       MES_MQ_HOST: rabbitmq
@@ -267,7 +267,7 @@ services:
       MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
       JAVA_OPTS: "-XX:InitialRAMPercentage=45.0 -XX:MaxRAMPercentage=45.0 -DLOG_PATH=/app/dumps/logs"
     ports:
-      - "127.0.0.1:${MES_P1_REPORT_PORT:-18093}:8080"
+      - "127.0.0.1:${MES_P1_REPORT_PORT:-18093}:18093"
     depends_on:
       mysql-slave:
         condition: service_healthy
@@ -276,7 +276,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/report/dashboard/overview); [ \"$$code\" = \"200\" ] || [ \"$$code\" = \"401\" ]"]
+      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18093/api/report/dashboard/overview); [ \"$$code\" = \"200\" ] || [ \"$$code\" = \"401\" ]"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -455,10 +455,14 @@ services:
         DOCKER_MIRROR: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}
         NPM_REGISTRY: ${MES_NPM_REGISTRY:-https://registry.npmmirror.com}
     image: badminton-mes/frontend:${MES_P1_IMAGE_TAG:-phase1}
+    environment:
+      MES_DASHBOARD_UPSTREAM: report-service:18093
     ports:
       - "${MES_BIND_ADDRESS:-0.0.0.0}:${MES_P1_FRONTEND_PORT:-80}:80"
     depends_on:
       backend-1:
+        condition: service_healthy
+      report-service:
         condition: service_healthy
     networks: [phase1-net]
     restart: unless-stopped

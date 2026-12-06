@@ -49,30 +49,23 @@
 | `rabbitmq` | `127.0.0.1:5672` / `15672` | `5672` / `15672` | `MES_MQ_HOST=rabbitmq`, `MES_MQ_PORT=5672`, `MES_MQ_USERNAME=mes`, `MES_MQ_PASSWORD` |
 | `backend-1` | `127.0.0.1:18091` | `8080` | 连 `mysql-master` 执行 Flyway；附带 `MES_DB_SLAVE_URL`、`MES_DB_SLAVE_USERNAME/PASSWORD`、`MES_DATASOURCE_RW_ENABLED`、`MES_MQ_ENABLED`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`；网络别名 `backend` |
 | `backend-2` | `127.0.0.1:18092` | `8080` | `SPRING_FLYWAY_ENABLED=false`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`（等待 `backend-1` 健康后启动） |
-| `report-service` | `127.0.0.1:18093` | `18093` | **独立 jar**（`bootReportJar` 产物）+ `SPRING_PROFILES_ACTIVE=report`；`MES_DB_SLAVE_URL` 直连 `mysql-slave:3306`；`MES_SECURITY_AUTH_DISABLED`（仅本地验证）；可用 `compose.report-service.yml` 单独起 |
+| `report-service` | `127.0.0.1:18093` | `18093` | 启动 `ReportServiceApplication`，使用 `report` 配置和 `MES_DB_SLAVE_URL`；可用 `compose.report-service.yml` 挂载独立 jar 验证 |
 | `rag-service` | `127.0.0.1:18094` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_RAG_MAIN_CLASS` 覆盖）、`MES_DB_URL` 连 `mysql-master:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
 | `rmi-service` | `127.0.0.1:11099` | `1099` | `profile: rmi`；`RMI_SERVER_HOST=rmi-service`、直连 `mysql-master:3306` 查计件规则 |
 | `tomcat-1` | `127.0.0.1:18081` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-1:8080` |
 | `tomcat-2` | `127.0.0.1:18082` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-2:8080` |
 | `nginx-lb` | `127.0.0.1:18080` | `80` | 默认拷贝 `lb-round-robin.conf` 至 `conf.d/active.conf` |
-| `frontend` | `0.0.0.0:80` | `80` | Vue 前端容器，通过网络别名 `backend` 访问 `backend-1:8080` |
+| `frontend` | `0.0.0.0:80` | `80` | 大屏 REST 与 WebSocket 由 `report-service:18093` 提供，其余 API 经网络别名 `backend` 访问 `backend-1:8080` |
 | `neo4j` | `127.0.0.1:7474` / `7687` | `7474` / `7687` | `profile: neo4j`（选做按需启用） |
 
-> **report-service 的部署方式已变更（B 负责）**
->
-> 原约定是「同一 jar + `MES_MAIN_CLASS` 覆盖启动类」，现改为**独立 jar**：
+> 完整编排使用后端镜像中的独立报表启动类。本地可以构建报表 jar，由 `compose.report-service.yml` 挂载验证。
 >
 > ```bash
 > cd backend-java && ./gradlew bootReportJar -x test
 > # 产物：build/libs/badminton-mes-report-1.0.0.jar
 > ```
 >
-> 原因：两个 `@SpringBootApplication` 并存会让 `@WebMvcTest` 报
-> `Found multiple @SpringBootConfiguration`，且独立 jar 的启动类扫描范围
-> 可以收到 `{common, module.report}`，物理上保证不加载其他业务模块。
->
-> 本地验证可直接用 `deploy/phase1/compose.report-service.yml`。
-> 详细设计见 `badminton-mes.wiki/phase1-practice/reports/10-B存储与性能实测报告.md` 第八章。
+> 报表进程只扫描 `common` 和 `module.report`，使用只读连接池查询从库。
 
 ---
 
@@ -87,8 +80,8 @@ cd deploy/phase1
 
 ---
 
-## 四、面向成员 B 的联调协同约定（避免重复开发）
+## 四、大屏压缩与消息联调
 
-1. **大屏 MQ 消费端已就位**：`module/report/dashboard/DashboardRefreshMqListener` 已实现并挂载 `@ConditionalOnExpression("${mes.mq.enabled:false} and ${mes.report.dashboard.mq-consumer-enabled:false}")`，拆分 `ReportServiceApplication` 后会自动扫描启用，**成员 B 无需再在 `report` 模块重复声明第二个 `dashboard.refresh` 监听器**。
-2. **`MES_REPORT_MAIN_CLASS` 切换启动类**：`backend-java/Dockerfile` 已支持通过环境变量 `MES_MAIN_CLASS` 切换入口类；B 完成 `ReportServiceApplication` 后，只需配置 `MES_REPORT_MAIN_CLASS=com.badminton.mes.ReportServiceApplication` 与 `MES_REPORT_PROFILES=report` 即可运行独立只读进程。
-3. **健康检查与只读保护**：`report-service` / `rag-service` 健康检查兼容 `200` 与 `401`，且在未拆分前已通过 `MES_ANDON_TIMEOUT_SCAN_ENABLED=false` 屏蔽从库写入。
+1. 用 `MES_MQ_ENABLED=true ./start-phase1.sh` 开启报工审核事件的发布与消费。`dashboard.refresh` 由 `report-service` 消费，刷新成功后按 `eventId` 去重。
+2. 从前端入口访问 `/api/report/dashboard/overview`，并连接同源 `/ws/dashboard`。审批报工后，查看带有 `triggerSource=MQ_REPORT_APPROVED` 的 WebSocket 消息。
+3. 在浏览器网络面板检查首页、JS、CSS 或大屏 JSON 响应的 `Content-Encoding: gzip`。大屏 WebSocket 首次发送全量快照，后续发送发生变化的数据分区。

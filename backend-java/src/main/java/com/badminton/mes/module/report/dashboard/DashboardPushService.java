@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
 
 import com.badminton.mes.common.json.Fastjson2Codec;
 import org.slf4j.Logger;
@@ -24,7 +23,7 @@ public class DashboardPushService {
 
     private final DashboardSnapshotService snapshotService;
     private final DashboardWebSocketHandler webSocketHandler;
-    private final AtomicReference<DashboardOverviewRespVO> lastBroadcast = new AtomicReference<>();
+    private DashboardOverviewRespVO lastBroadcast;
 
     public DashboardPushService(DashboardSnapshotService snapshotService,
                                 DashboardWebSocketHandler webSocketHandler) {
@@ -47,10 +46,10 @@ public class DashboardPushService {
      * @param triggerSource 触发源标识
      * @return 推送回执
      */
-    public DashboardPushResultRespVO pushRealtimeUpdate(String triggerSource) {
+    public synchronized DashboardPushResultRespVO pushRealtimeUpdate(String triggerSource) {
         long startNanos = System.nanoTime();
         DashboardOverviewRespVO current = snapshotService.refreshOverview();
-        DashboardOverviewRespVO previous = lastBroadcast.getAndSet(current);
+        DashboardOverviewRespVO previous = lastBroadcast;
 
         List<String> changedSections = new ArrayList<>();
         Map<String, Object> deltaData = new LinkedHashMap<>();
@@ -95,6 +94,7 @@ public class DashboardPushService {
         if (webSocketHandler.activeSessionCount() > 0) {
             delivered = webSocketHandler.broadcastJson(Fastjson2Codec.toJsonString(message));
         }
+        lastBroadcast = current;
 
         long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
         perfLog.info("WS_PUSH|{}|{}|sessions={}|sections={}|{}ms",
