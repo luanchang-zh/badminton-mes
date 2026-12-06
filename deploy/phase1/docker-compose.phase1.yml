@@ -462,6 +462,9 @@ services:
       args:
         DOCKER_MIRROR: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}
         NPM_REGISTRY: ${MES_NPM_REGISTRY:-https://registry.npmmirror.com}
+        VITE_AMAP_KEY: ${MES_AMAP_KEY:-${VITE_AMAP_KEY:-}}
+        VITE_AMAP_SECURITY_JS_CODE: ${MES_AMAP_SECURITY_JS_CODE:-${VITE_AMAP_SECURITY_JS_CODE:-}}
+        VITE_SCREEN_MAP_PROVIDER: ${MES_SCREEN_MAP_PROVIDER:-${VITE_SCREEN_MAP_PROVIDER:-auto}}
     image: badminton-mes/frontend:${MES_P1_IMAGE_TAG:-phase1}
     ports:
       - "${MES_BIND_ADDRESS:-0.0.0.0}:${MES_P1_FRONTEND_PORT:-80}:80"
