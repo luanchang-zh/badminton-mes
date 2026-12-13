@@ -1,0 +1,79 @@
+# ==============================================================================
+# 本地/实训机全栈覆写编排：挂载宿主机最新构建 jar 与前端 dist，绕过容器内 Gradle 构建，
+# 同时将各业务进程 Log4j2 日志目录挂载至宿主机（供 ops-log-analyzer 分析）。
+#
+# 用法示例：
+#   cd deploy/phase1
+#   docker compose -f docker-compose.phase1.yml -f compose.local-stack.yml --profile rmi up -d --no-build
+# ==============================================================================
+
+services:
+  backend-1:
+    build: !reset {}
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/eclipse-temurin:21-jre
+    working_dir: /app
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-backend-1.0.0.jar:/app/app.jar:ro
+      - ./logs/backend-1:/app/dumps/logs
+    environment:
+      MES_NODE_ID: backend-1
+      JAVA_OPTS: "-Xms128m -Xmx224m -XX:MaxMetaspaceSize=256m -DLOG_PATH=/app/dumps/logs"
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+
+  backend-2:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/eclipse-temurin:21-jre
+    working_dir: /app
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-backend-1.0.0.jar:/app/app.jar:ro
+      - ./logs/backend-2:/app/dumps/logs
+    environment:
+      MES_NODE_ID: backend-2
+      JAVA_OPTS: "-Xms128m -Xmx224m -XX:MaxMetaspaceSize=256m -DLOG_PATH=/app/dumps/logs"
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+
+  report-service:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/eclipse-temurin:21-jre
+    working_dir: /app
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-report-1.0.0.jar:/app/app.jar:ro
+      - ./logs/report-service:/app/dumps/logs
+    environment:
+      JAVA_OPTS: "-Xms96m -Xmx160m -XX:MaxMetaspaceSize=128m -DLOG_PATH=/app/dumps/logs"
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar /app/app.jar"]
+
+  rag-service:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/eclipse-temurin:21-jre
+    working_dir: /app
+    volumes:
+      - ../../backend-java/build/libs/badminton-mes-backend-1.0.0.jar:/app/app.jar:ro
+      - ./logs/rag-service:/app/dumps/logs
+    environment:
+      JAVA_OPTS: "-Xms96m -Xmx160m -XX:MaxMetaspaceSize=128m -DLOG_PATH=/app/dumps/logs"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        rm -rf /tmp/rag-ext && mkdir -p /tmp/rag-ext &&
+        java -Djarmode=tools -jar /app/app.jar extract --destination /tmp/rag-ext &&
+        exec java $$JAVA_OPTS -cp "/tmp/rag-ext/app.jar:/tmp/rag-ext/lib/*" com.badminton.bootstrap.rag.RagServiceApplication
+
+  rmi-service:
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx128m"
+
+  tomcat-1:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/tomcat:10.1-jre21
+    environment:
+      CATALINA_OPTS: "-Xms64m -Xmx128m"
+
+  tomcat-2:
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/tomcat:10.1-jre21
+    environment:
+      CATALINA_OPTS: "-Xms64m -Xmx128m"
+
+  frontend:
+    build: !reset {}
+    image: ${MES_DOCKER_MIRROR:-docker.m.daocloud.io/library}/nginx:1.27-alpine
+    volumes:
+      - ../../frontend-web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../frontend-web/dist:/usr/share/nginx/html:ro

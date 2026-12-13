@@ -1,9 +1,13 @@
 package com.badminton.mes.module.craft.service.cache;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.badminton.mes.common.cache.MemcachedCacheClient;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.SetUtils;
 import com.badminton.mes.common.core.PageResult;
 import com.badminton.mes.module.craft.controller.vo.CraftRouteChangeLogPageReqVO;
 import com.badminton.mes.module.craft.controller.vo.CraftRouteChangeLogRespVO;
@@ -125,11 +129,11 @@ public class CachingCraftRouteService implements CraftRouteService {
      */
     @Override
     public void approveRoute(Long id, CraftRouteStatusReqVO reqVO) {
-        // 必须在审核【之前】收集待失效键：审核会改写聚合关联，
-        // 事后取详情可能已不再是原来的产品列表。
-        List<String> keysToEvict = collectKeysToEvict(id);
+        // 分别收集审核前/后关联键并求并集，防止聚合改写后漏删新增或移除产品的默认路线缓存。
+        Set<String> beforeKeys = collectKeysToEvict(id);
         delegate.approveRoute(id, reqVO);
-        evictAfterCommit(keysToEvict);
+        Set<String> afterKeys = collectKeysToEvict(id);
+        evictAfterCommit(new ArrayList<>(SetUtils.union(beforeKeys, afterKeys)));
     }
 
     /**
@@ -143,9 +147,10 @@ public class CachingCraftRouteService implements CraftRouteService {
      */
     @Override
     public void disableRoute(Long id, CraftRouteStatusReqVO reqVO) {
-        List<String> keysToEvict = collectKeysToEvict(id);
+        Set<String> beforeKeys = collectKeysToEvict(id);
         delegate.disableRoute(id, reqVO);
-        evictAfterCommit(keysToEvict);
+        Set<String> afterKeys = collectKeysToEvict(id);
+        evictAfterCommit(new ArrayList<>(SetUtils.union(beforeKeys, afterKeys)));
     }
 
     /**
@@ -228,14 +233,14 @@ public class CachingCraftRouteService implements CraftRouteService {
      * @param routeId 路线主键
      * @return 待失效键列表，至少包含该路线详情键
      */
-    private List<String> collectKeysToEvict(Long routeId) {
-        List<String> keys = new ArrayList<>();
+    private Set<String> collectKeysToEvict(Long routeId) {
+        Set<String> keys = SetUtils.orderedSet(new LinkedHashSet<>());
         keys.add(CraftRouteCacheKeyConstants.routeDetailKey(routeId));
         try {
             CraftRouteRespVO route = delegate.getRoute(routeId);
-            if (route != null && route.getProducts() != null) {
-                for (CraftRouteProductRespVO product : route.getProducts()) {
-                    if (product.getProductId() != null) {
+            if (route != null) {
+                for (CraftRouteProductRespVO product : CollectionUtils.emptyIfNull(route.getProducts())) {
+                    if (product != null && product.getProductId() != null) {
                         keys.add(CraftRouteCacheKeyConstants.defaultRouteKey(product.getProductId()));
                     }
                 }

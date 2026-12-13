@@ -28,6 +28,10 @@ spring:
   jpa:
     # report 无 Entity，关掉 JPA 相关初始化，也能省启动时间。
     open-in-view: false
+  data:
+    redis:
+      host: ${MES_REDIS_HOST:localhost}
+      port: ${MES_REDIS_PORT:6379}
   # 报表进程不需要定时任务与 MQ 消费，避免与其他进程重复执行。
   main:
     banner-mode: off

@@ -26,6 +26,14 @@ public class MesWorkOrderWebServiceImpl implements MesWorkOrderWebService {
     private final String dbUser;
     private final String dbPass;
 
+    static {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException ignored) {
+            // 单元测试或无驱动场景下由 DriverManager 正常报错
+        }
+    }
+
     public MesWorkOrderWebServiceImpl() {
         this(
                 new BackendApiClient(),
