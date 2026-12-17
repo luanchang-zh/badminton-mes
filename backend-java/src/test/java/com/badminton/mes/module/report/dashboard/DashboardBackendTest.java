@@ -33,12 +33,29 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
 
 class DashboardBackendTest {
+
+    @Test
+    @DisplayName("首帧失败时主动断开，让客户端重连获取全量快照，避免只收到后续 MQ 增量")
+    void disconnectsWhenInitialSnapshotFails() throws Exception {
+        DashboardSnapshotService snapshots = mock(DashboardSnapshotService.class);
+        when(snapshots.getOverview()).thenThrow(new IllegalStateException("snapshot unavailable"));
+        DashboardWebSocketHandler handler = new DashboardWebSocketHandler(snapshots);
+        WebSocketSession session = mock(WebSocketSession.class);
+        when(session.getId()).thenReturn("failed-client");
+        when(session.isOpen()).thenReturn(true);
+
+        handler.afterConnectionEstablished(session);
+
+        assertThat(handler.activeSessionCount()).isZero();
+        verify(session).close(CloseStatus.SERVER_ERROR);
+    }
 
     @Test
     @DisplayName("大屏快照聚合与增量推送服务首次全量、二次仅推变更分区")

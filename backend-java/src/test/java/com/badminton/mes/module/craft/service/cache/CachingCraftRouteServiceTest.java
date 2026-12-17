@@ -179,4 +179,32 @@ class CachingCraftRouteServiceTest {
         // 克隆只产生新 ID，源路线的详情与默认路线都不受影响。
         verify(cacheClient, never()).delete(anyString());
     }
+
+    @Test
+    @DisplayName("适用产品含重复或空列表时去重且不抛异常，变更前后产品键均求并集失效")
+    void approveRouteDeduplicatesAndUnionsBeforeAfterProductKeys() {
+        CraftRouteRespVO before = routeForProducts(31L, 31L, 32L);
+        CraftRouteRespVO after = routeForProducts(32L, 33L);
+        when(delegate.getRoute(ROUTE_ID)).thenReturn(before, after);
+
+        cachingService.approveRoute(ROUTE_ID, new CraftRouteStatusReqVO());
+
+        verify(cacheClient).delete(CraftRouteCacheKeyConstants.routeDetailKey(ROUTE_ID));
+        verify(cacheClient).delete(CraftRouteCacheKeyConstants.defaultRouteKey(31L));
+        verify(cacheClient).delete(CraftRouteCacheKeyConstants.defaultRouteKey(32L));
+        verify(cacheClient).delete(CraftRouteCacheKeyConstants.defaultRouteKey(33L));
+    }
+
+    @Test
+    @DisplayName("适用产品列表为 null 时安全失效详情")
+    void approveRouteWithNullProductsSafelyEvictsDetail() {
+        CraftRouteRespVO route = new CraftRouteRespVO();
+        route.setId(ROUTE_ID);
+        route.setProducts(null);
+        when(delegate.getRoute(ROUTE_ID)).thenReturn(route);
+
+        cachingService.approveRoute(ROUTE_ID, new CraftRouteStatusReqVO());
+
+        verify(cacheClient).delete(CraftRouteCacheKeyConstants.routeDetailKey(ROUTE_ID));
+    }
 }

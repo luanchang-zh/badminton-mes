@@ -49,13 +49,13 @@
 | `rabbitmq` | `127.0.0.1:5672` / `15672` | `5672` / `15672` | `MES_MQ_HOST=rabbitmq`, `MES_MQ_PORT=5672`, `MES_MQ_USERNAME=mes`, `MES_MQ_PASSWORD` |
 | `backend-1` | `127.0.0.1:18091` | `8080` | 连 `mysql-master` 执行 Flyway；附带 `MES_DB_SLAVE_URL`、`MES_DB_SLAVE_USERNAME/PASSWORD`、`MES_DATASOURCE_RW_ENABLED`、`MES_MQ_ENABLED`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`；网络别名 `backend` |
 | `backend-2` | `127.0.0.1:18092` | `8080` | `SPRING_FLYWAY_ENABLED=false`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`（等待 `backend-1` 健康后启动） |
-| `report-service` | `127.0.0.1:18093` | `18093` | 启动 `ReportServiceApplication`，使用 `report` 配置和 `MES_DB_SLAVE_URL`；可用 `compose.report-service.yml` 挂载独立 jar 验证 |
+| `report-service` | `127.0.0.1:18093` | `8080` | 启动 `ReportServiceApplication`，使用 `report` 配置和 `MES_DB_SLAVE_URL`；可用 `compose.report-service.yml` 挂载独立 jar 验证 |
 | `rag-service` | `127.0.0.1:18094` | `8080` | 支持 `MES_MAIN_CLASS`（`MES_RAG_MAIN_CLASS` 覆盖）、`MES_DB_URL` 连 `mysql-master:3306`、`MES_DASHBOARD_MQ_CONSUMER_ENABLED=false`、`MES_ANDON_TIMEOUT_SCAN_ENABLED=false` |
 | `rmi-service` | `127.0.0.1:11099` | `1099` | `profile: rmi`；`RMI_SERVER_HOST=rmi-service`、直连 `mysql-master:3306` 查计件规则 |
 | `tomcat-1` | `127.0.0.1:18081` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-1:8080` |
 | `tomcat-2` | `127.0.0.1:18082` | `8080` | 挂载 `../../webservice-tomcat/target:/opt/mes-ws-dist:ro`，`MES_BACKEND_API_BASE=http://backend-2:8080` |
 | `nginx-lb` | `127.0.0.1:18080` | `80` | 默认拷贝 `lb-round-robin.conf` 至 `conf.d/active.conf` |
-| `frontend` | `0.0.0.0:80` | `80` | 大屏 REST 与 WebSocket 由 `report-service:18093` 提供，其余 API 经网络别名 `backend` 访问 `backend-1:8080` |
+| `frontend` | `0.0.0.0:80` | `80` | 大屏 REST 与 WebSocket 由 `report-service:8080` 提供，其余 API 经网络别名 `backend` 访问 `backend-1:8080` |
 | `neo4j` | `127.0.0.1:7474` / `7687` | `7474` / `7687` | `profile: neo4j`（选做按需启用） |
 
 > 完整编排使用后端镜像中的独立报表启动类。本地可以构建报表 jar，由 `compose.report-service.yml` 挂载验证。
@@ -85,3 +85,17 @@ cd deploy/phase1
 1. 用 `MES_MQ_ENABLED=true ./start-phase1.sh` 开启报工审核事件的发布与消费。`dashboard.refresh` 由 `report-service` 消费，刷新成功后按 `eventId` 去重。
 2. 从前端入口访问 `/api/report/dashboard/overview`，并连接同源 `/ws/dashboard`。审批报工后，查看带有 `triggerSource=MQ_REPORT_APPROVED` 的 WebSocket 消息。
 3. 在浏览器网络面板检查首页、JS、CSS 或大屏 JSON 响应的 `Content-Encoding: gzip`。大屏 WebSocket 首次发送全量快照，后续发送发生变化的数据分区。
+
+### 本地单库环境只联调大屏
+
+在项目根目录使用 `docker-compose.yml`，并在现有 Compose 文件之后追加 `-f compose.dashboard-mq.yml`。为该项目配置独立的 `MES_MQ_PASSWORD`，通过本地环境文件传入。首次启动需要构建包含报工发布端的后端镜像。勿对同一个项目同时使用这份单库覆盖文件和 Phase 1 主从编排。
+
+业务后端发布消息，只有 `screen-report` 消费大屏队列。前端把 `/api/report/dashboard/` 和 `/ws/dashboard` 同时转给它。RabbitMQ 只在 Compose 内网提供服务。独立 Vite 开发时可用 `MES_DASHBOARD_UPSTREAM=127.0.0.1:18093` 指定已映射到宿主机的报表地址，未设置时两个入口均访问本机 8080。
+
+使用 Node 22 及以上版本，将本地登录令牌放入当前终端的 `MES_SCREEN_TOKEN` 环境变量，在项目根目录运行下列命令。地址和容器名按实际环境替换。
+
+```sh
+node tests/dashboard-mq.integration.mjs http://127.0.0.1:18083 badminton-main-screen-rabbitmq-1
+```
+
+脚本检查 HTML、JS、CSS、JSON 的 gzip，以及 WebSocket 首帧、MQ 刷新和重复投递。两次投递使用同一事件 ID，通过默认交换机直接发到 `dashboard.refresh`，不会写入报工或工资记录。验证完整发布链路时，另在测试库提交一笔报工，检查 `mes.report.approved` 路由及大屏顶部的“最近报工推送”时间。

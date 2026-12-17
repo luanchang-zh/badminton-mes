@@ -20,7 +20,7 @@ import jakarta.annotation.PostConstruct;
 public class ErpModeValidator {
 
     /** 当前允许的 ERP 数据源模式，其他值在应用启动阶段立即拒绝。 */
-    private static final Set<String> SUPPORTED_MODES = Set.of("mock", "remote");
+    private static final Set<String> SUPPORTED_MODES = Set.of("mock", "remote", "rmi");
 
     /** 配置文件中的 ERP 模式原始值。 */
     private final String mode;

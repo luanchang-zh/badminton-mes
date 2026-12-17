@@ -10,6 +10,9 @@ server {
     listen 80;
     server_name _;
 
+    # 只有完整编排才挂载独立报表路由，双节点压测环境沿用原有上游。
+    include /etc/nginx/mes-dashboard/*.inc;
+
     # ---- 业务 API ----
     location /api/ {
         proxy_pass http://mes_backend;

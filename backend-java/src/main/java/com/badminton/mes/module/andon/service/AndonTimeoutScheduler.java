@@ -1,5 +1,12 @@
 package com.badminton.mes.module.andon.service;
 
+import java.time.Duration;
+import java.util.Optional;
+
+import com.badminton.mes.common.scheduling.DistributedLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -16,31 +23,56 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "mes.andon", name = "timeout-scan-enabled", havingValue = "true", matchIfMissing = true)
 public class AndonTimeoutScheduler {
 
+    private static final Logger log = LoggerFactory.getLogger(AndonTimeoutScheduler.class);
+    private static final String LOCK_KEY = "mes:lock:andon:timeout";
+    private static final Duration LOCK_TTL = Duration.ofSeconds(50);
+
     /** 统一承载候选事件查询、超时状态迁移、日志与通知副作用的事件服务。 */
     private final AndonEventService eventService;
+    private final DistributedLock distributedLock;
 
     /**
-     * 注入事件服务；调度层保持无状态，便于集群调度策略与业务处理逻辑独立演进。
+     * 兼容单参构造入口（无分布式锁直通执行）。
      *
      * @param eventService 安灯事件业务服务
      */
     public AndonTimeoutScheduler(AndonEventService eventService) {
+        this(eventService, null);
+    }
+
+    /**
+     * 注入事件服务与分布式锁；双实例部署下确保同一时间窗仅一个节点执行扫描。
+     *
+     * @param eventService    安灯事件业务服务
+     * @param distributedLock 分布式互斥锁（受 mes.scheduling.distributed-lock.enabled 控制）
+     */
+    @Autowired
+    public AndonTimeoutScheduler(AndonEventService eventService, DistributedLock distributedLock) {
         this.eventService = eventService;
+        this.distributedLock = distributedLock;
     }
 
     /**
      * 触发一轮安灯超时扫描。
-     *
-     * <p>初始延迟和扫描间隔均可由配置覆盖，默认一分钟。返回的处理数量由调度器刻意忽略，
-     * 因为任务成功与否以服务层对每个候选事件的独立处理结果为准。单条失败由服务独立审计；若失败审计
-     * 本身也未能落库，则保留原截止时间供后续轮次重试。固定延迟语义保证本轮服务调用返回后才开始
-     * 计算下一轮间隔。
      */
     @Scheduled(
             initialDelayString = "${mes.andon.timeout-scan-initial-delay-ms:60000}",
             fixedDelayString = "${mes.andon.timeout-scan-interval-ms:60000}")
     public void processTimeoutEvents() {
-        // 调度层只触发业务入口；候选查询、逐条事务隔离和失败审计全部由事件服务统一处理。
-        eventService.processTimeoutEvents();
+        if (distributedLock == null) {
+            eventService.processTimeoutEvents();
+            return;
+        }
+        Optional<String> lockToken = distributedLock.tryLock(LOCK_KEY, LOCK_TTL);
+        if (lockToken.isEmpty()) {
+            log.debug("[安灯超时扫描] 未抢到分布式锁，跳过本轮扫描");
+            return;
+        }
+        try {
+            log.info("[安灯超时扫描] 已获取分布式锁，开始执行扫描");
+            eventService.processTimeoutEvents();
+        } finally {
+            distributedLock.unlock(LOCK_KEY, lockToken.get());
+        }
     }
 }

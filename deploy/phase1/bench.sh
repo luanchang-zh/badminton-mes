@@ -54,9 +54,10 @@ for _ in $(seq 1 "$WARMUP"); do
   curl -s -o /dev/null --max-time 10 "$URL" 2>/dev/null
 done
 
+PYTHON_BIN=$(command -v python3 || command -v python)
 START=$(date +%s%N)
 
-python - "$URL" "$CONCURRENCY" "$TOTAL" "$RESULT_FILE" << 'PYCONC'
+"$PYTHON_BIN" - "$URL" "$CONCURRENCY" "$TOTAL" "$RESULT_FILE" << 'PYCONC'
 import sys
 import time
 import urllib.error
@@ -103,7 +104,7 @@ if [ ! -s "$RESULT_FILE" ]; then
   exit 1
 fi
 
-python - "$RESULT_FILE" "$ELAPSED_MS" "$LABEL" "$CONCURRENCY" \
+"$PYTHON_BIN" - "$RESULT_FILE" "$ELAPSED_MS" "$LABEL" "$CONCURRENCY" \
          "${HITS_BEFORE:-}" "${HITS_AFTER:-}" "${MISSES_BEFORE:-}" "${MISSES_AFTER:-}" << 'PYSTAT'
 import io
 import sys

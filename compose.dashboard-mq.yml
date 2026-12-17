@@ -1,0 +1,58 @@
+# 本地大屏联调。与 docker-compose.yml 一起使用，保留原有业务数据库和登录会话。
+x-dashboard-mq: &dashboard-mq
+  MES_MQ_HOST: screen-rabbitmq
+  MES_MQ_PORT: "5672"
+  MES_MQ_USERNAME: ${MES_MQ_USERNAME:-mes}
+  MES_MQ_PASSWORD: ${MES_MQ_PASSWORD:?请在本地环境文件中配置 MES_MQ_PASSWORD}
+  MES_MQ_ENABLED: "true"
+
+services:
+  screen-rabbitmq:
+    image: rabbitmq:3-management-alpine
+    hostname: screen-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${MES_MQ_USERNAME:-mes}
+      RABBITMQ_DEFAULT_PASS: ${MES_MQ_PASSWORD:?请配置 MES_MQ_PASSWORD}
+    volumes:
+      - screen-rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    environment:
+      <<: *dashboard-mq
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
+    depends_on:
+      screen-rabbitmq: {condition: service_healthy}
+
+  screen-report:
+    image: badminton-mes/backend:${MES_IMAGE_TAG:-dev}
+    environment:
+      <<: *dashboard-mq
+      TZ: Asia/Shanghai
+      MES_MAIN_CLASS: com.badminton.mes.module.report.boot.ReportServiceApplication
+      SPRING_PROFILES_ACTIVE: report
+      MES_DASHBOARD_MQ_CONSUMER_ENABLED: "true"
+      MES_REPORT_PORT: "18093"
+      MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      MES_REDIS_HOST: redis
+      MES_DB_SLAVE_URL: jdbc:mysql://mysql:3306/badminton_mes?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
+      MES_DB_SLAVE_USERNAME: ${MES_DB_USERNAME:-mes}
+      MES_DB_SLAVE_PASSWORD: ${MES_DB_PASSWORD:-change-me}
+    depends_on:
+      backend: {condition: service_healthy}
+      screen-rabbitmq: {condition: service_healthy}
+    restart: unless-stopped
+
+  frontend:
+    environment:
+      MES_DASHBOARD_UPSTREAM: screen-report:18093
+    depends_on:
+      screen-report: {condition: service_started}
+
+volumes:
+  screen-rabbit-data:

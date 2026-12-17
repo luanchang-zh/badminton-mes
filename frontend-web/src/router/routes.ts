@@ -38,6 +38,12 @@ export const menuRoutes: RouteRecordRaw[] = [
     meta: { title: '工作台', icon: 'Odometer', affix: true },
   },
   {
+    path: '/screen',
+    name: 'DashboardScreenMenu',
+    redirect: '/screen',
+    meta: { title: '实时数据大屏', icon: 'DataAnalysis', roles: REPORT_VIEW_ROLES },
+  },
+  {
     path: '/production',
     redirect: '/production/work-orders',
     meta: { title: '生产管理', icon: 'Operation' },
@@ -210,6 +216,12 @@ export const menuRoutes: RouteRecordRaw[] = [
         name: 'CompletionOrderList',
         component: () => import('@/views/integration/CompletionOrderList.vue'),
         meta: { title: '完工单读取', roles: INTEGRATION_MANAGE_ROLES },
+      },
+      {
+        path: '/integration/components-workbench',
+        name: 'ComponentsWorkbench',
+        component: () => import('@/views/integration/ComponentsWorkbenchView.vue'),
+        meta: { title: '组件与导出中心', roles: INTEGRATION_GROUP_ROLES },
       },
     ],
   },
@@ -502,7 +514,7 @@ export function flattenMenuRoutes(routes: RouteRecordRaw[]): RouteRecordRaw[] {
   const result: RouteRecordRaw[] = []
   for (const route of routes) {
     const { children, ...rest } = route
-    if (rest.component || rest.redirect) {
+    if (rest.component || (rest.redirect && rest.redirect !== rest.path)) {
       result.push(rest as RouteRecordRaw)
     }
     if (children?.length) {

@@ -31,6 +31,10 @@ spring:
 
 server:
   port: ${MES_SERVER_PORT:8080}
+  compression:
+    enabled: ${MES_SERVER_COMPRESSION_ENABLED:true}
+    min-response-size: 1KB
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain,text/css,application/javascript,image/svg+xml
   # 来源 IP 取 Nginx 用 $remote_addr 覆盖写入的 X-Real-IP，浏览器无法伪造；
   # 不用 X-Forwarded-For，因为它会保留浏览器自带的值，私网演示环境下会被当作可信代理链采信
   forward-headers-strategy: native
@@ -85,6 +89,8 @@ mes:
   wage:
     calc:
       mode: ${MES_WAGE_CALC_MODE:local}
+      rmi-host: ${MES_WAGE_RMI_HOST:127.0.0.1}
+      rmi-port: ${MES_WAGE_RMI_PORT:11099}
   erp:
     # mock: 使用内置演示数据；remote: 通过 HTTP 读取真实 ERP 数据
     mode: ${MES_ERP_MODE:mock}
@@ -121,6 +127,9 @@ mes:
     dashboard:
       refresh-interval: ${MES_DASHBOARD_REFRESH_INTERVAL:30000}
       mq-consumer-enabled: ${MES_DASHBOARD_MQ_CONSUMER_ENABLED:false}
+  scheduling:
+    distributed-lock:
+      enabled: ${MES_DISTRIBUTED_LOCK_ENABLED:false}
   andon:
     timeout-scan-enabled: ${MES_ANDON_TIMEOUT_SCAN_ENABLED:true}
   scene:

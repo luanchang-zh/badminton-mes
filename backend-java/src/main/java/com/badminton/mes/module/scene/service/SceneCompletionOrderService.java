@@ -26,4 +26,7 @@ public interface SceneCompletionOrderService {
 
     /** 将审核通过的完工单同步到下游生产/ERP 数据。 */
     void sync(Long id);
+
+    /** MQ 消费端异步同步已审核完工单到下游 ERP（跳过线程级数据权限拦截）。 */
+    void syncFromMq(Long id);
 }

@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ADMIN_ROLE, useUserStore } from '@/stores/user'
+import { REPORT_VIEW_ROLES } from '@/constants/report'
 import { flattenMenuRoutes, menuRoutes } from './routes'
 
 const routes: RouteRecordRaw[] = [
@@ -10,6 +11,12 @@ const routes: RouteRecordRaw[] = [
     name: 'LoginView',
     component: () => import('@/views/login/LoginView.vue'),
     meta: { title: '登录', hidden: true },
+  },
+  {
+    path: '/screen',
+    name: 'DashboardScreen',
+    component: () => import('@/views/screen/DashboardScreenView.vue'),
+    meta: { title: '实时数据大屏', hidden: true, roles: REPORT_VIEW_ROLES },
   },
   {
     path: '/',

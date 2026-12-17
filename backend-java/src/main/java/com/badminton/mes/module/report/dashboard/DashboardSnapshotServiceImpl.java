@@ -59,7 +59,7 @@ public class DashboardSnapshotServiceImpl implements DashboardSnapshotService {
     }
 
     @Override
-    public DashboardOverviewRespVO getOverview() {
+    public synchronized DashboardOverviewRespVO getOverview() {
         DashboardOverviewRespVO cached = latestSnapshot.get();
         if (cached != null) {
             return cached;
@@ -73,7 +73,7 @@ public class DashboardSnapshotServiceImpl implements DashboardSnapshotService {
     }
 
     @Override
-    public DashboardOverviewRespVO refreshOverview() {
+    public synchronized DashboardOverviewRespVO refreshOverview() {
         LocalDateTime now = LocalDateTime.now();
         RealtimeProductionRespVO.Overview overview =
                 realtimeProductionService.overviewForKanban(new RealtimeReportQueryReqVO());

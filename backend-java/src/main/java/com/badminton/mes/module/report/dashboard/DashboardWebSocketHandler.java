@@ -32,6 +32,13 @@ public class DashboardWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
+        // 广播也按会话加锁，避免并发报工的增量先于连接首帧到达。
+        synchronized (session) {
+            sendInitialSnapshot(session);
+        }
+    }
+
+    private void sendInitialSnapshot(WebSocketSession session) {
         sessions.put(session.getId(), session);
         try {
             DashboardOverviewRespVO overview = snapshotService.getOverview();
@@ -53,6 +60,16 @@ public class DashboardWebSocketHandler extends TextWebSocketHandler {
             sendText(session, Fastjson2Codec.toJsonString(message));
         } catch (Exception ex) {
             log.warn("大屏连接初始快照推送失败 sessionId={}: {}", session.getId(), ex.getMessage());
+            closeFailedSession(session);
+        }
+    }
+
+    private void closeFailedSession(WebSocketSession session) {
+        sessions.remove(session.getId(), session);
+        try {
+            if (session.isOpen()) session.close(CloseStatus.SERVER_ERROR);
+        } catch (IOException ex) {
+            log.debug("大屏连接关闭失败 sessionId={}", session.getId(), ex);
         }
     }
 
@@ -103,8 +120,8 @@ public class DashboardWebSocketHandler extends TextWebSocketHandler {
             try {
                 session.sendMessage(new TextMessage(text));
                 return true;
-            } catch (IOException ex) {
-                sessions.remove(session.getId());
+            } catch (IOException | IllegalStateException ex) {
+                closeFailedSession(session);
                 return false;
             }
         }

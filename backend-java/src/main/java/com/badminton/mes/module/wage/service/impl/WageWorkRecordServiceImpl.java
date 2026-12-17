@@ -67,13 +67,21 @@ public class WageWorkRecordServiceImpl implements WageWorkRecordService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public WageWorkRecordImportRespVO importRecords(WageWorkRecordImportReqVO reqVO) {
+        return importRecords(reqVO, SecurityContextHolder.getRequiredLoginUserId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public WageWorkRecordImportRespVO importRecords(WageWorkRecordImportReqVO reqVO, Long operatorId) {
+        if (operatorId == null || operatorId <= 0) {
+            throw new ServiceException(GlobalErrorCodeConstants.PARAM_ERROR, "导入操作人不能为空");
+        }
         validateUniqueSourceIds(reqVO.getRecords());
         ReferenceContext context = loadAndValidateReferences(reqVO.getRecords());
         reqVO.getRecords().forEach(record -> validateRecord(record, context));
         List<WageWorkRecordItemReqVO> orderedRecords = reqVO.getRecords().stream()
                 .sorted(Comparator.comparing(WageWorkRecordItemReqVO::getSourceReportId))
                 .toList();
-        Long operatorId = SecurityContextHolder.getRequiredLoginUserId();
         int importedCount = 0;
         for (WageWorkRecordItemReqVO record : orderedRecords) {
             int affected = workRecordRepository.insertIdempotently(

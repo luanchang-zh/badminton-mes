@@ -42,4 +42,13 @@ class ErpModeValidatorTest {
 
         assertThatCode(validator::validate).doesNotThrowAnyException();
     }
+
+    @Test
+    void acceptsRmiModeInProduction() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        ErpModeValidator validator = new ErpModeValidator("rmi", environment);
+
+        assertThatCode(validator::validate).doesNotThrowAnyException();
+    }
 }
