@@ -180,7 +180,7 @@ services:
       MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
       MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
       MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
-      JAVA_OPTS: "-XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=50.0 -DLOG_PATH=/app/dumps/logs"
+      JAVA_OPTS: "-Xms128m -Xmx384m -DLOG_PATH=/app/dumps/logs"
     ports:
       - "127.0.0.1:${MES_P1_BACKEND1_PORT:-18091}:8080"
     depends_on:
@@ -193,7 +193,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/system/auth/registration_roles"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -234,14 +234,14 @@ services:
       MES_CACHE_MEMCACHED_ENABLED: ${MES_CACHE_MEMCACHED_ENABLED:-false}
       MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
       MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
-      JAVA_OPTS: "-XX:InitialRAMPercentage=50.0 -XX:MaxRAMPercentage=50.0 -DLOG_PATH=/app/dumps/logs"
+      JAVA_OPTS: "-Xms128m -Xmx384m -DLOG_PATH=/app/dumps/logs"
     ports:
       - "127.0.0.1:${MES_P1_BACKEND2_PORT:-18092}:8080"
     depends_on:
       backend-1:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/system/auth/registration_roles"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -272,7 +272,7 @@ services:
       MES_ANDON_TIMEOUT_SCAN_ENABLED: "false"
       MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
       MES_CORS_ALLOWED_ORIGINS: ${MES_CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:5173,http://127.0.0.1:18080}
-      JAVA_OPTS: "-XX:InitialRAMPercentage=45.0 -XX:MaxRAMPercentage=45.0 -DLOG_PATH=/app/dumps/logs"
+      JAVA_OPTS: "-Xms96m -Xmx256m -DLOG_PATH=/app/dumps/logs"
     ports:
       - "127.0.0.1:${MES_P1_REPORT_PORT:-18093}:8080"
     depends_on:
@@ -283,7 +283,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/report/dashboard/overview); [ \"$$code\" = \"200\" ] || [ \"$$code\" = \"401\" ]"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -308,7 +308,7 @@ services:
       MES_DASHBOARD_MQ_CONSUMER_ENABLED: "false"
       MES_ANDON_TIMEOUT_SCAN_ENABLED: "false"
       MES_SECURITY_AUTH_DISABLED: ${MES_SECURITY_AUTH_DISABLED:-false}
-      JAVA_OPTS: "-XX:InitialRAMPercentage=40.0 -XX:MaxRAMPercentage=40.0 -DLOG_PATH=/app/dumps/logs"
+      JAVA_OPTS: "-Xms96m -Xmx256m -DLOG_PATH=/app/dumps/logs"
     ports:
       - "127.0.0.1:${MES_P1_RAG_PORT:-18094}:8080"
     depends_on:
@@ -317,7 +317,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/rag/conversations); [ \"$$code\" = \"200\" ] || [ \"$$code\" = \"401\" ]"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -366,6 +366,7 @@ services:
       MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
       MES_BACKEND_API_BASE: http://backend-1:8080
+      CATALINA_OPTS: "-Xms64m -Xmx192m"
     volumes:
       - ../../webservice-tomcat/target:/opt/mes-ws-dist:ro
     command:
@@ -400,6 +401,7 @@ services:
       MES_DB_USERNAME: ${MES_DB_USERNAME:-mes}
       MES_DB_PASSWORD: ${MES_DB_PASSWORD:-change-me}
       MES_BACKEND_API_BASE: http://backend-2:8080
+      CATALINA_OPTS: "-Xms64m -Xmx192m"
     volumes:
       - ../../webservice-tomcat/target:/opt/mes-ws-dist:ro
     command:
